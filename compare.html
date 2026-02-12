@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Candidate Comparison | AI Recruiter</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+</head>
+<body class="bg-slate-50 min-h-screen p-8">
+
+    <div class="max-w-6xl mx-auto">
+        <div class="flex justify-between items-center mb-8">
+            <a href="admin.html" class="text-slate-600 hover:text-slate-900 font-medium transition flex items-center">
+                <i class="fa-solid fa-arrow-left mr-2"></i> Back to Pipeline
+            </a>
+            <h1 class="text-2xl font-bold text-slate-800">Head-to-Head Comparison</h1>
+            <div class="text-xs text-slate-400 font-mono" id="comparison-ids">--</div>
+        </div>
+
+        <div class="mb-10">
+            <button onclick="getAIVerdict()" id="verdict-btn" class="bg-gradient-to-r from-purple-600 to-indigo-600 text-white px-8 py-4 rounded-2xl font-bold shadow-xl hover:scale-105 transition transform flex items-center gap-3">
+                <i class="fa-solid fa-wand-magic-sparkles"></i> Generate AI Hiring Verdict
+            </button>
+            
+            <div id="verdict-box" class="hidden mt-6 bg-white border-l-4 border-purple-500 p-8 rounded-2xl shadow-sm italic text-slate-700 leading-relaxed relative overflow-hidden">
+                <div class="absolute top-0 right-0 p-4 opacity-10">
+                    <i class="fa-solid fa-quote-right text-6xl"></i>
+                </div>
+                <div id="verdict-content" class="relative z-10">
+                    </div>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <table class="w-full text-left border-collapse">
+                <thead class="bg-slate-50">
+                    <tr>
+                        <th class="p-6 border-b font-bold text-slate-400 uppercase text-xs tracking-wider">Metric</th>
+                        <th id="name-1" class="p-6 border-b font-bold text-blue-600 text-xl">Candidate 1</th>
+                        <th id="name-2" class="p-6 border-b font-bold text-indigo-600 text-xl">Candidate 2</th>
+                    </tr>
+                </thead>
+                <tbody id="comparison-body" class="divide-y divide-slate-100">
+                    </tbody>
+            </table>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8 mt-8">
+            <div class="bg-white p-6 rounded-xl border border-slate-100 shadow-sm">
+                <h3 class="text-sm font-bold text-slate-400 uppercase mb-3" id="obs-name-1">Candidate 1 Notes</h3>
+                <p id="obs-1" class="text-sm text-slate-600 italic">No visual analysis available.</p>
+            </div>
+            <div class="bg-white p-6 rounded-xl border border-slate-100 shadow-sm">
+                <h3 class="text-sm font-bold text-slate-400 uppercase mb-3" id="obs-name-2">Candidate 2 Notes</h3>
+                <p id="obs-2" class="text-sm text-slate-600 italic">No visual analysis available.</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        window.onload = async function() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const id1 = urlParams.get('id1');
+            const id2 = urlParams.get('id2');
+
+            if (!id1 || !id2) {
+                alert("Please select two candidates from the admin panel first.");
+                window.location.href = 'admin.html';
+                return;
+            }
+
+            document.getElementById('comparison-ids').innerText = `Comparing: ${id1} vs ${id2}`;
+
+            try {
+                const res = await fetch(`http://localhost:3000/api/compare?id1=${id1}&id2=${id2}`);
+                const candidates = await res.json();
+                
+                if (candidates.length < 2) throw new Error("Could not find both candidates");
+                
+                renderComparison(candidates);
+            } catch (err) {
+                console.error(err);
+                alert("Error loading comparison data.");
+            }
+        };
+
+        function renderComparison(candidates) {
+            // Ensure we assign c1 and c2 correctly regardless of DB order
+            const c1 = candidates[0];
+            const c2 = candidates[1];
+
+            // Update Name Headers
+            document.getElementById('name-1').innerText = c1.candidate_name || 'Unknown';
+            document.getElementById('name-2').innerText = c2.candidate_name || 'Unknown';
+            document.getElementById('obs-name-1').innerText = `${c1.candidate_name} Visual Notes`;
+            document.getElementById('obs-name-2').innerText = `${c2.candidate_name} Visual Notes`;
+
+            // Update Visual Observations
+            if (c1.visual_analysis_results?.observations) document.getElementById('obs-1').innerText = c1.visual_analysis_results.observations;
+            if (c2.visual_analysis_results?.observations) document.getElementById('obs-2').innerText = c2.visual_analysis_results.observations;
+
+            const body = document.getElementById('comparison-body');
+            body.innerHTML = ''; // Clear loading state
+
+            // Helper to extract score (e.g., 8/10) from text report
+            const getScore = (reportObj, regex) => {
+                const text = reportObj?.report || reportObj || "";
+                const match = text.match(regex);
+                return match ? `${match[1]}/10` : 'N/A';
+            };
+
+            const metrics = [
+                { label: 'Role Title', val1: c1.job_title, val2: c2.job_title },
+                { 
+                    label: 'Technical Match', 
+                    val1: getScore(c1.analysis_results, /Match Score.*?(\d+)\/10/i),
+                    val2: getScore(c2.analysis_results, /Match Score.*?(\d+)\/10/i)
+                },
+                { 
+                    label: 'Confidence Score', 
+                    val1: getScore(c1.analysis_results, /Confidence Score.*?(\d+)\/10/i),
+                    val2: getScore(c2.analysis_results, /Confidence Score.*?(\d+)\/10/i)
+                },
+                { 
+                    label: 'Eye Contact (Visual)', 
+                    val1: c1.visual_analysis_results?.eye_contact_score ? `${c1.visual_analysis_results.eye_contact_score}/10` : 'Not Analyzed',
+                    val2: c2.visual_analysis_results?.eye_contact_score ? `${c2.visual_analysis_results.eye_contact_score}/10` : 'Not Analyzed'
+                },
+                { 
+                    label: 'Integrity Check', 
+                    val1: c1.visual_analysis_results?.suspicion_flag ? '⚠️ Suspicious' : '✅ Clean',
+                    val2: c2.visual_analysis_results?.suspicion_flag ? '⚠️ Suspicious' : '✅ Clean'
+                }
+            ];
+
+            metrics.forEach(m => {
+                const isWarning1 = m.val1.includes('⚠️');
+                const isWarning2 = m.val2.includes('⚠️');
+
+                body.innerHTML += `
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="p-6 font-medium text-slate-500 text-sm">${m.label}</td>
+                        <td class="p-6 font-bold text-slate-800 ${isWarning1 ? 'text-red-600' : ''}">${m.val1}</td>
+                        <td class="p-6 font-bold text-slate-800 ${isWarning2 ? 'text-red-600' : ''}">${m.val2}</td>
+                    </tr>
+                `;
+            });
+        }
+
+        async function getAIVerdict() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const id1 = urlParams.get('id1');
+            const id2 = urlParams.get('id2');
+            
+            const btn = document.getElementById('verdict-btn');
+            const box = document.getElementById('verdict-box');
+            const content = document.getElementById('verdict-content');
+            
+            btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-2"></i> CTO Arbitrator is reviewing...';
+            btn.disabled = true;
+
+            try {
+                const res = await fetch('http://localhost:3000/api/compare-ai', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id1, id2 })
+                });
+                const data = await res.json();
+                
+                if (data.error) throw new Error(data.error);
+
+                // Convert Markdown formatting to HTML Line breaks for display
+                const formattedVerdict = data.decision.replace(/\n/g, '<br>').replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+                
+                content.innerHTML = `
+                    <div class="flex items-center gap-2 mb-4">
+                        <span class="bg-purple-100 text-purple-700 text-xs font-bold px-2 py-1 rounded">EXECUTIVE VERDICT</span>
+                    </div>
+                    <div class="prose prose-slate max-w-none">
+                        ${formattedVerdict}
+                    </div>
+                `;
+                
+                box.classList.remove('hidden');
+                btn.innerHTML = '<i class="fa-solid fa-check mr-2"></i> Verdict Generated';
+            } catch (err) {
+                console.error(err);
+                alert("AI Verdict Engine failed. Check terminal logs.");
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles mr-2"></i> Retry Verdict';
+            }
+        }
+    </script>
+</body>
+</html>

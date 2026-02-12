@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SaaS Admin | Recruitment OS</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+</head>
+<body class="bg-gray-100 min-h-screen p-10">
+
+    <div class="max-w-7xl mx-auto">
+        <div class="flex justify-between items-center mb-10">
+            <div>
+                <h1 class="text-3xl font-bold text-slate-800">Recruitment Command Center</h1>
+                <p class="text-slate-500">Manage Jobs & Track Candidates</p>
+            </div>
+            <a href="index.html" class="bg-white border border-gray-300 text-gray-700 px-5 py-2 rounded-lg hover:bg-gray-50 transition">
+                <i class="fa-solid fa-play mr-2"></i> Launch Interviewer
+            </a>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-12">
+            <div class="lg:col-span-1">
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+                    <h2 class="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
+                        <i class="fa-solid fa-plus-circle text-blue-600"></i> Create Role
+                    </h2>
+                    <div class="space-y-3">
+                        <input type="text" id="job-title" class="w-full p-3 border rounded-lg text-sm" placeholder="Job Title (e.g. React Dev)">
+                        <textarea id="tech-reqs" rows="3" class="w-full p-3 border rounded-lg text-sm" placeholder="Tech Requirements..."></textarea>
+                        <textarea id="soft-reqs" rows="2" class="w-full p-3 border rounded-lg text-sm" placeholder="Soft Skills..."></textarea>
+                        <button type="button" onclick="createJob()" class="w-full bg-slate-900 text-white font-bold py-2 rounded-lg text-sm hover:bg-slate-800">Save Profile</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="lg:col-span-2">
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200 h-full">
+                    <h2 class="text-lg font-bold text-slate-800 mb-4">Active Job Profiles</h2>
+                    <div id="job-list" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+            <div class="p-6 border-b border-gray-100 flex justify-between items-center">
+                <div class="flex items-center gap-4">
+                    <h2 class="text-xl font-bold text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-users text-blue-600"></i> Candidate Pipeline
+                    </h2>
+                    <button id="compare-btn" onclick="goToComparison()" class="hidden bg-indigo-600 text-white px-4 py-1.5 rounded-lg text-xs font-bold hover:bg-indigo-700 transition animate-pulse">
+                        <i class="fa-solid fa-layer-group mr-2"></i> Compare Selected (2)
+                    </button>
+                </div>
+                <button onclick="fetchCandidates()" class="text-blue-600 text-sm hover:underline"><i class="fa-solid fa-sync mr-1"></i> Refresh</button>
+            </div>
+            
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm text-gray-600">
+                    <thead class="bg-gray-50 text-xs uppercase font-semibold text-gray-500">
+                        <tr>
+                            <th class="px-6 py-4 w-10">
+                                <i class="fa-solid fa-check-double"></i>
+                            </th>
+                            <th class="px-6 py-4">Candidate</th>
+                            <th class="px-6 py-4">Applied For</th>
+                            <th class="px-6 py-4">Date</th>
+                            <th class="px-6 py-4">Status</th>
+                            <th class="px-6 py-4">AI Score</th>
+                            <th class="px-6 py-4 text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="candidate-list" class="divide-y divide-gray-100">
+                        <tr><td colspan="7" class="px-6 py-8 text-center text-gray-400">Loading pipeline...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const API_URL = 'http://localhost:3000/api';
+
+        window.onload = function() {
+            fetchJobs();
+            fetchCandidates();
+        };
+
+        // --- JOB LOGIC ---
+        async function fetchJobs() {
+            const res = await fetch(`${API_URL}/jobs`);
+            const jobs = await res.json();
+            const container = document.getElementById('job-list');
+            container.innerHTML = jobs.map(job => `
+                <div class="border p-3 rounded-lg bg-gray-50 flex justify-between items-center">
+                    <div>
+                        <div class="font-bold text-slate-800">${job.title}</div>
+                        <div class="text-xs text-gray-500 truncate max-w-[200px]">${job.technical_requirements}</div>
+                    </div>
+                    <button onclick="deleteJob(${job.id})" class="text-red-400 hover:text-red-600"><i class="fa-solid fa-trash"></i></button>
+                </div>
+            `).join('');
+        }
+
+        async function createJob() {
+            const title = document.getElementById('job-title').value;
+            const tech = document.getElementById('tech-reqs').value;
+            const soft = document.getElementById('soft-reqs').value;
+            if(!title) return alert("Title required");
+
+            await fetch(`${API_URL}/jobs`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ title, technical_requirements: tech, soft_skill_requirements: soft })
+            });
+            fetchJobs();
+            document.getElementById('job-title').value = ''; 
+        }
+
+        async function deleteJob(id) {
+            if(confirm("Delete this job?")) {
+                await fetch(`${API_URL}/jobs/${id}`, { method: 'DELETE' });
+                fetchJobs();
+            }
+        }
+
+        // --- CANDIDATE PIPELINE LOGIC ---
+        async function fetchCandidates() {
+            try {
+                const res = await fetch(`${API_URL}/candidates`);
+                const candidates = await res.json();
+                renderCandidates(candidates);
+            } catch(e) { console.error(e); }
+        }
+
+        function renderCandidates(candidates) {
+            const tbody = document.getElementById('candidate-list');
+            if(candidates.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="px-6 py-8 text-center text-gray-400">No interviews recorded yet.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = candidates.map(c => {
+                let score = "Pending";
+                let badgeColor = "bg-gray-100 text-gray-600";
+                
+                if (c.status === 'completed' && c.analysis_results) {
+                    const report = c.analysis_results.report || c.analysis_results;
+                    if(report.includes("Match Score")) {
+                        const match = report.match(/Match Score.*?(\d+)\/10/);
+                        if(match) score = `${match[1]}/10`;
+                        else score = "Analyzed";
+                        badgeColor = "bg-green-100 text-green-700 font-bold";
+                    }
+                }
+
+                return `
+                <tr class="hover:bg-gray-50 transition">
+                    <td class="px-6 py-4">
+                        <input type="checkbox" class="candidate-select w-4 h-4 rounded text-blue-600" value="${c.bot_id}" onchange="toggleCompareButton()">
+                    </td>
+                    <td class="px-6 py-4 font-medium text-slate-800">${c.candidate_name || 'Unknown'}</td>
+                    <td class="px-6 py-4 text-slate-600">${c.job_title || 'General Interview'}</td>
+                    <td class="px-6 py-4 text-slate-400">${new Date(c.created_at).toLocaleDateString()}</td>
+                    <td class="px-6 py-4">
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium capitalize ${c.status === 'completed' ? 'bg-blue-100 text-blue-800' : 'bg-yellow-100 text-yellow-800'}">
+                            ${c.status}
+                        </span>
+                    </td>
+                    <td class="px-6 py-4">
+                        <span class="px-2 py-1 rounded text-xs ${badgeColor}">${score}</span>
+                    </td>
+                    <td class="px-6 py-4 text-right">
+                        ${c.status === 'completed' ? 
+                            `<a href="report.html?bot_id=${c.bot_id}" class="text-blue-600 hover:text-blue-900 font-medium text-xs">View Report</a>` 
+                            : '<span class="text-gray-400 text-xs">Processing...</span>'}
+                    </td>
+                </tr>
+                `;
+            }).join('');
+        }
+
+        // --- [NEW] COMPARISON LOGIC ---
+        function toggleCompareButton() {
+            const selected = document.querySelectorAll('.candidate-select:checked');
+            const btn = document.getElementById('compare-btn');
+            if (selected.length === 2) {
+                btn.classList.remove('hidden');
+            } else {
+                btn.classList.add('hidden');
+            }
+        }
+
+        function goToComparison() {
+            const selected = Array.from(document.querySelectorAll('.candidate-select:checked'))
+                                  .map(cb => cb.value);
+            if (selected.length !== 2) {
+                alert("Please select exactly 2 candidates to compare.");
+                return;
+            }
+            window.location.href = `compare.html?id1=${selected[0]}&id2=${selected[1]}`;
+        }
+    </script>
+</body>
+</html>

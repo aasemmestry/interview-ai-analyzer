@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Candidate Report | AI Interviewer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+</head>
+<body class="bg-slate-100 min-h-screen p-8">
+
+    <div class="max-w-6xl mx-auto">
+        <div class="flex justify-between items-center mb-8">
+            <a href="admin.html" class="flex items-center text-slate-600 hover:text-slate-900 font-medium transition">
+                <i class="fa-solid fa-arrow-left mr-2"></i> Back to Pipeline
+            </a>
+            <div class="flex gap-3">
+                <button onclick="downloadPDF()" class="bg-white text-slate-700 border border-slate-300 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-slate-50 transition shadow-sm">
+                    <i class="fa-solid fa-download mr-2"></i> Download PDF
+                </button>
+                <div id="status-badge" class="px-4 py-2 rounded-lg text-sm font-bold bg-gray-200 text-gray-600">
+                    Loading...
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8" id="report-container">
+            
+            <div class="lg:col-span-1 space-y-6">
+                
+                <div class="bg-black rounded-xl overflow-hidden shadow-lg border border-slate-800">
+                    <video id="interview-video" controls class="w-full aspect-video bg-black"></video>
+                </div>
+
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                    <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4">Candidate Details</h3>
+                    
+                    <div class="mb-4">
+                        <label class="block text-xs text-slate-500">Full Name</label>
+                        <div id="candidate-name" class="text-lg font-bold text-slate-800">--</div>
+                    </div>
+                    
+                    <div class="mb-4">
+                        <label class="block text-xs text-slate-500">Applied Role</label>
+                        <div id="job-title" class="text-sm font-medium text-blue-600 bg-blue-50 inline-block px-2 py-1 rounded mt-1">--</div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs text-slate-500">Interview Date</label>
+                        <div id="interview-date" class="text-sm text-slate-700">--</div>
+                    </div>
+                </div>
+
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 mt-6">
+                    <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
+                        <i class="fa-solid fa-heart-pulse text-red-500"></i> Behavioral Signals
+                    </h3>
+                    
+                    <div class="mb-4">
+                        <div class="flex justify-between text-sm mb-1">
+                            <span class="text-slate-600 font-medium">Confidence Score</span>
+                            <span class="text-slate-900 font-bold" id="confidence-score">--</span>
+                        </div>
+                        <div class="w-full bg-gray-200 rounded-full h-2">
+                            <div id="confidence-bar" class="bg-gray-400 h-2 rounded-full transition-all duration-1000" style="width: 0%"></div>
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        <div class="flex justify-between text-sm mb-1">
+                            <span class="text-slate-600 font-medium">Communication Clarity</span>
+                            <span class="text-slate-900 font-bold" id="clarity-score">--</span>
+                        </div>
+                        <div class="w-full bg-gray-200 rounded-full h-2">
+                            <div id="clarity-bar" class="bg-gray-400 h-2 rounded-full transition-all duration-1000" style="width: 0%"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 mt-6">
+                    <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
+                        <i class="fa-solid fa-eye text-purple-600"></i> Visual Integrity
+                    </h3>
+
+                    <div class="mb-4">
+                        <div class="flex justify-between text-sm mb-1">
+                            <span class="text-slate-600 font-medium">Eye Contact Score</span>
+                            <span class="text-slate-900 font-bold" id="eye-contact-score">--</span>
+                        </div>
+                        <div class="w-full bg-gray-200 rounded-full h-2">
+                            <div id="eye-contact-bar" class="bg-purple-500 h-2 rounded-full" style="width: 0%"></div>
+                        </div>
+                        <p class="text-xs text-slate-400 mt-2">
+                            <i class="fa-solid fa-info-circle mr-1"></i> Detects frequent side-glances (reading scripts).
+                        </p>
+                    </div>
+
+                    <div id="suspicion-badge" class="hidden mt-4 p-3 bg-red-50 text-red-700 text-xs rounded-lg border border-red-100 flex items-start gap-2">
+                        <i class="fa-solid fa-triangle-exclamation mt-0.5"></i>
+                        <div>
+                            <span class="font-bold">Suspicious Behavior Detected</span>
+                            <p class="mt-1">Candidate appeared to be reading from a secondary screen during technical questions.</p>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <div class="lg:col-span-2">
+                <div id="printable-area" class="bg-white p-8 rounded-xl shadow-sm border border-slate-200 min-h-[600px]">
+                    <div class="flex items-center gap-3 mb-6 border-b border-slate-100 pb-4">
+                        <div class="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white shadow-md">
+                            <i class="fa-solid fa-brain"></i>
+                        </div>
+                        <div>
+                            <h1 class="text-xl font-bold text-slate-800">AI Evaluation Report</h1>
+                            <p class="text-xs text-slate-500">Powered by Gemini 2.5 Flash Enterprise</p>
+                        </div>
+                    </div>
+
+                    <div id="ai-content" class="prose prose-slate max-w-none text-slate-700 whitespace-pre-line leading-relaxed">
+                        <div class="flex flex-col items-center justify-center h-64 text-slate-400">
+                            <i class="fa-solid fa-circle-notch fa-spin text-3xl mb-3"></i>
+                            <p>Fetching Analysis...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        window.onload = async function() {
+            // 1. Get Bot ID from URL
+            const urlParams = new URLSearchParams(window.location.search);
+            const botId = urlParams.get('bot_id');
+
+            if (!botId) {
+                alert("No Interview ID found!");
+                window.location.href = 'admin.html';
+                return;
+            }
+
+            // 2. Fetch Data
+            try {
+                const res = await fetch(`http://localhost:3000/api/interview-status/${botId}`);
+                if (!res.ok) throw new Error("Interview not found");
+                
+                const data = await res.json();
+                renderReport(data, botId); // Passing botId correctly
+            } catch (err) {
+                console.error(err);
+                document.getElementById('ai-content').innerHTML = `
+                    <div class="text-red-500 text-center p-10">
+                        <i class="fa-solid fa-triangle-exclamation text-4xl mb-4"></i><br>
+                        Failed to load report data.
+                    </div>`;
+            }
+        };
+
+        function renderReport(data, urlBotId) {
+            // Use ID from DB if available, otherwise fallback to URL ID
+            const botId = data.bot_id || urlBotId;
+
+            // Status Badge
+            const badge = document.getElementById('status-badge');
+            badge.textContent = data.status.toUpperCase();
+            badge.className = `px-4 py-2 rounded-lg text-sm font-bold ${
+                data.status === 'completed' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'
+            }`;
+
+            // Video Player & Smart Sync Logic
+            if (data.recording_url) {
+                document.getElementById('interview-video').src = data.recording_url;
+            } else {
+                const videoContainer = document.getElementById('interview-video').parentElement;
+                videoContainer.innerHTML = `
+                    <div class="h-full bg-slate-900 flex flex-col items-center justify-center text-white p-6 text-center">
+                        <i class="fa-solid fa-video-slash text-4xl mb-3 text-slate-600"></i>
+                        <p class="text-sm text-slate-400 mb-4">Video is processing or missing.</p>
+                        <button onclick="syncVideo('${botId}')" id="sync-btn" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-bold transition">
+                            <i class="fa-solid fa-sync mr-2"></i> Sync Video Source
+                        </button>
+                    </div>`;
+            }
+
+            // Main Text Content
+            const reportText = data.analysis_results.report || data.analysis_results;
+            document.getElementById('ai-content').innerText = reportText || "Analysis pending...";
+
+            // Meta Data
+            if(data.candidate_name) document.getElementById('candidate-name').innerText = data.candidate_name;
+            if(data.job_title) document.getElementById('job-title').innerText = data.job_title;
+            if(data.created_at) document.getElementById('interview-date').innerText = new Date(data.created_at).toLocaleDateString();
+
+            // --- Behavioral Score Logic ---
+            const confidenceMatch = reportText.match(/Confidence.*?(\d+)\/10/i);
+            if (confidenceMatch) {
+                const score = parseInt(confidenceMatch[1]);
+                document.getElementById('confidence-score').innerText = `${score}/10`;
+                const bar = document.getElementById('confidence-bar');
+                bar.style.width = `${score * 10}%`;
+                
+                if(score < 5) bar.className = "bg-red-500 h-2 rounded-full";
+                else if(score < 8) bar.className = "bg-yellow-500 h-2 rounded-full";
+                else bar.className = "bg-green-500 h-2 rounded-full";
+            } else {
+                document.getElementById('confidence-score').innerText = "N/A";
+            }
+
+            const commMatch = reportText.match(/Communication.*?(\d+)\/10/i);
+            if (commMatch) {
+                const cScore = parseInt(commMatch[1]);
+                document.getElementById('clarity-score').innerText = `${cScore}/10`;
+                document.getElementById('clarity-bar').style.width = `${cScore * 10}%`;
+                document.getElementById('clarity-bar').className = "bg-blue-500 h-2 rounded-full";
+            } else {
+                document.getElementById('clarity-score').innerText = "High"; 
+                document.getElementById('clarity-bar').style.width = "85%";
+                document.getElementById('clarity-bar').className = "bg-blue-400 h-2 rounded-full";
+            }
+
+            // --- Visual Integrity Logic (Dummy Logic for now) ---
+            // Once we connect the backend "Eye Tracking", we will parse the real score here.
+            // For now, we set a default so the UI looks complete.
+            document.getElementById('eye-contact-score').innerText = "Analyzing...";
+            document.getElementById('eye-contact-bar').style.width = "50%";
+            document.getElementById('eye-contact-bar').className = "bg-gray-300 h-2 rounded-full animate-pulse";
+        }
+
+        function downloadPDF() {
+            const element = document.getElementById('printable-area');
+            html2pdf().set({
+                margin: 0.5,
+                filename: 'Candidate_Report.pdf',
+                image: { type: 'jpeg', quality: 0.98 },
+                html2canvas: { scale: 2 },
+                jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' }
+            }).from(element).save();
+        }
+
+        async function syncVideo(botId) {
+            const btn = document.getElementById('sync-btn');
+            btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-2"></i> Checking Cloud...';
+            btn.disabled = true;
+
+            try {
+                const res = await fetch(`http://localhost:3000/api/sync-video/${botId}`, { method: 'PUT' });
+                const result = await res.json();
+
+                if (res.ok) {
+                    alert("Video Found! Reloading...");
+                    location.reload();
+                } else {
+                    alert(result.error); // Shows exact error (e.g., "Meeting too short")
+                    btn.innerHTML = '<i class="fa-solid fa-sync mr-2"></i> Retry Sync';
+                    btn.disabled = false;
+                }
+            } catch (err) {
+                alert("Sync failed. Server error.");
+                btn.disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>

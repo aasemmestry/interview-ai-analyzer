@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Interview Intelligence | Enterprise</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        .loader { border: 3px solid #f3f3f3; border-top: 3px solid #2563eb; border-radius: 50%; width: 24px; height: 24px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen flex items-center justify-center p-6">
+
+    <div class="w-full max-w-5xl bg-white rounded-2xl shadow-xl overflow-hidden">
+        
+        <div class="bg-slate-900 p-8 text-white flex justify-between items-center">
+            <div>
+                <h1 class="text-2xl font-bold tracking-tight"><i class="fa-solid fa-robot mr-2"></i> AI Interview Intelligence</h1>
+                <p class="text-slate-400 text-sm mt-1">Enterprise Candidate Assessment Platform</p>
+            </div>
+            <div class="bg-slate-800 px-4 py-2 rounded-lg border border-slate-700">
+                <span class="text-xs text-slate-400 uppercase font-bold tracking-wider">Status</span>
+                <div class="flex items-center gap-2 mt-1">
+                    <span class="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>
+                    <span class="text-sm font-medium">System Operational</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="p-8">
+            <div id="status-container" class="hidden mb-8 p-6 bg-blue-50 border border-blue-100 rounded-xl flex flex-col items-center justify-center text-center">
+                <div class="loader mb-3"></div>
+                <h3 class="text-blue-900 font-semibold text-lg">Interview in Progress</h3>
+                <p class="text-blue-600 text-sm">The AI bot is recording and analyzing the session...</p>
+            </div>
+
+            <div id="input-section" class="max-w-2xl mx-auto py-8">
+                <div class="grid gap-6">
+                    
+                    <div>
+                        <label class="block text-slate-700 font-semibold mb-2 text-sm uppercase tracking-wide">Target Role</label>
+                        <div class="relative">
+                            <select id="job-select" class="w-full p-4 pl-12 bg-slate-50 border border-slate-200 rounded-xl appearance-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition text-slate-700 font-medium">
+                                <option value="" disabled selected>Loading Job Profiles...</option>
+                            </select>
+                            <i class="fa-solid fa-briefcase absolute left-4 top-1/2 transform -translate-y-1/2 text-slate-400"></i>
+                            <i class="fa-solid fa-chevron-down absolute right-4 top-1/2 transform -translate-y-1/2 text-slate-400 pointer-events-none"></i>
+                        </div>
+                        <p class="text-xs text-slate-400 mt-2">The AI will strictly evaluate against the criteria for this role.</p>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-6">
+                        <div>
+                            <label class="block text-slate-700 font-semibold mb-2 text-sm uppercase tracking-wide">Candidate Name</label>
+                            <div class="relative">
+                                <input type="text" id="candidate-name" class="w-full p-4 pl-12 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition" placeholder="e.g. Aasim Mistry">
+                                <i class="fa-solid fa-user absolute left-4 top-1/2 transform -translate-y-1/2 text-slate-400"></i>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-slate-700 font-semibold mb-2 text-sm uppercase tracking-wide">Meeting URL</label>
+                            <div class="relative">
+                                <input type="text" id="meeting-url" class="w-full p-4 pl-12 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition" placeholder="Google Meet / Zoom">
+                                <i class="fa-solid fa-video absolute left-4 top-1/2 transform -translate-y-1/2 text-slate-400"></i>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button onclick="startInterview()" class="w-full mt-4 bg-gradient-to-r from-blue-600 to-indigo-700 hover:from-blue-700 hover:to-indigo-800 text-white font-bold py-4 rounded-xl shadow-lg transform transition active:scale-[0.98] flex justify-center items-center gap-3">
+                        <i class="fa-solid fa-rocket"></i> Launch AI Interviewer
+                    </button>
+                </div>
+            </div>
+
+            <div id="results-section" class="hidden">
+                <div class="flex justify-between items-end mb-6 border-b border-slate-200 pb-4">
+                    <div>
+                        <h2 class="text-2xl font-bold text-slate-800">Assessment Report</h2>
+                        <p class="text-slate-500 text-sm">Generated by Gemini 2.5 Flash Enterprise Model</p>
+                    </div>
+                    <div class="flex gap-3">
+                        <button onclick="downloadPDF()" class="px-5 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-sm font-medium transition flex items-center gap-2">
+                            <i class="fa-solid fa-file-pdf"></i> Export PDF
+                        </button>
+                        <button onclick="window.location.search = '?new=true'" class="px-5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-sm font-medium transition">
+                            New Session
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                    <div class="lg:col-span-1">
+                        <div class="bg-black rounded-xl overflow-hidden shadow-lg sticky top-6">
+                            <video id="interview-video" controls class="w-full h-auto"></video>
+                            <div class="p-3 bg-slate-900 text-white text-xs flex justify-between">
+                                <span><i class="fa-solid fa-video mr-1"></i> Recording Archive</span>
+                                <span class="text-slate-400">Recall.ai Source</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="lg:col-span-2">
+                        <div id="printable-report" class="bg-slate-50 p-8 rounded-xl border border-slate-200 prose max-w-none text-slate-700">
+                            <div id="ai-content" class="whitespace-pre-line leading-relaxed"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 1. Fetch Jobs on Load
+        window.addEventListener('DOMContentLoaded', async () => {
+            // Check for new session request
+            const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.get('new') === 'true') {
+                window.history.replaceState({}, document.title, "/");
+                fetchJobs(); // Only fetch jobs
+                return; 
+            }
+
+            // Check for previous session
+            try {
+                const response = await fetch('http://localhost:3000/api/latest-interview');
+                const data = await response.json();
+                if (data && data.bot_id) {
+                    if (data.status === 'completed') showResults(data);
+                    else trackInterview(data.bot_id);
+                } else {
+                    fetchJobs(); // No previous session, show form
+                }
+            } catch (err) { fetchJobs(); }
+        });
+
+        async function fetchJobs() {
+            try {
+                const res = await fetch('http://localhost:3000/api/jobs');
+                const jobs = await res.json();
+                const select = document.getElementById('job-select');
+                
+                select.innerHTML = '<option value="" disabled selected>Select a Job Role...</option>';
+                if(jobs.length === 0) {
+                     select.innerHTML += '<option value="" disabled>No jobs found in database</option>';
+                }
+                jobs.forEach(job => {
+                    const option = document.createElement('option');
+                    option.value = job.id;
+                    option.textContent = job.title;
+                    select.appendChild(option);
+                });
+            } catch (err) {
+                console.error("Error fetching jobs");
+            }
+        }
+
+        async function startInterview() {
+            const name = document.getElementById('candidate-name').value;
+            const url = document.getElementById('meeting-url').value;
+            const jobId = document.getElementById('job-select').value;
+
+            if (!name || !url || !jobId) return alert("Please complete all fields (Role, Name, URL)");
+
+            const btn = document.querySelector('button');
+            const originalText = btn.innerHTML;
+            btn.innerHTML = '<div class="loader mr-2"></div> Connecting...';
+            btn.disabled = true;
+
+            try {
+                const res = await fetch('http://localhost:3000/api/invite-bot', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        candidate_name: name, 
+                        meeting_url: url,
+                        job_id: jobId // <--- Sending the Job ID
+                    })
+                });
+
+                const data = await res.json();
+                if (data.bot_id) trackInterview(data.bot_id);
+            } catch (err) {
+                alert("Launch Failed");
+                btn.innerHTML = originalText;
+                btn.disabled = false;
+            }
+        }
+
+        function trackInterview(botId) {
+            document.getElementById('input-section').classList.add('hidden');
+            document.getElementById('status-container').classList.remove('hidden');
+
+            const poll = setInterval(async () => {
+                const res = await fetch(`http://localhost:3000/api/interview-status/${botId}`);
+                const data = await res.json();
+                if (data.status === 'completed') {
+                    clearInterval(poll);
+                    showResults(data);
+                }
+            }, 5000);
+        }
+
+        function showResults(data) {
+            document.getElementById('status-container').classList.add('hidden');
+            document.getElementById('input-section').classList.add('hidden');
+            document.getElementById('results-section').classList.remove('hidden');
+
+            if (data.recording_url) document.getElementById('interview-video').src = data.recording_url;
+            const reportText = data.analysis_results.report || data.analysis_results;
+            document.getElementById('ai-content').innerText = reportText;
+        }
+
+        function downloadPDF() {
+            const element = document.getElementById('printable-report');
+            html2pdf().set({
+                margin: 0.5,
+                filename: 'Candidate_Evaluation_Enterprise.pdf',
+                image: { type: 'jpeg', quality: 0.98 },
+                html2canvas: { scale: 2 },
+                jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' }
+            }).from(element).save();
+        }
+    </script>
+</body>
+</html>
