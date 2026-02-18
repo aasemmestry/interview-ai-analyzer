@@ -10,11 +10,19 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@elevenlabs/elevenlabs-js": "^2.35.0",
     "@google/generative-ai": "^0.24.1",
     "axios": "^1.13.5",
+    "bcrypt": "^6.0.0",
     "cors": "^2.8.6",
     "dotenv": "^17.2.4",
     "express": "^5.2.1",
-    "pg": "^8.18.0"
+    "jsonwebtoken": "^9.0.3",
+    "msedge-tts": "^2.0.4",
+    "multer": "^2.0.2",
+    "nodemailer": "^8.0.1",
+    "pdf2json": "^4.0.2",
+    "pg": "^8.18.0",
+    "stripe": "^17.5.0"
   }
 }

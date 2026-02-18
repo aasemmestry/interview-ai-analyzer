@@ -1,29 +1,27 @@
 require('dotenv').config();
-const axios = require('axios');
 
-async function checkModels() {
-  const key = process.env.GEMINI_API_KEY;
-  const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${key}`;
+const apiKey = process.env.GEMINI_API_KEY;
+const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`;
 
-  console.log("🔍 Checking available models for your API Key...");
+console.log("🔍 Querying Google API for available models...");
 
-  try {
-    const response = await axios.get(url);
-    const models = response.data.models;
-    
-    // Filter for models that support "generateContent" (chat)
-    const chatModels = models.filter(m => m.supportedGenerationMethods.includes('generateContent'));
-
-    if (chatModels.length === 0) {
-        console.log("⚠️  No chat models found. Your API key might be invalid or restricted.");
+fetch(url)
+  .then(res => res.json())
+  .then(data => {
+    if (data.error) {
+      console.error("❌ API Error:", data.error.message);
     } else {
-        console.log("✅  SUCCESS! Your API Key supports these models:");
-        chatModels.forEach(m => console.log(`   👉 ${m.name.replace('models/', '')}`)); // clean name
+      console.log("\n✅ AVAILABLE MODELS FOR YOUR KEY:");
+      const models = data.models || [];
+      const generateModels = models.filter(m => m.supportedGenerationMethods.includes("generateContent"));
+      
+      generateModels.forEach(m => {
+        console.log(`   - ${m.name.replace('models/', '')}`);
+      });
+      
+      if (generateModels.length === 0) {
+        console.log("⚠️ No generation models found. Check your API Key permissions.");
+      }
     }
-
-  } catch (error) {
-    console.error("❌ Error:", error.response?.data || error.message);
-  }
-}
-
-checkModels();
+  })
+  .catch(err => console.error("Network Error:", err));

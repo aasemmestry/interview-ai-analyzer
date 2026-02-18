@@ -3,228 +3,228 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI Interview Intelligence | Enterprise</title>
+    <title>Interview AI | Enterprise Multimodal Intelligence</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
-        body { font-family: 'Inter', sans-serif; }
-        .loader { border: 3px solid #f3f3f3; border-top: 3px solid #2563eb; border-radius: 50%; width: 24px; height: 24px; animation: spin 1s linear infinite; }
-        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        body { background-color: #020617; color: white; font-family: 'Inter', sans-serif; }
+        .glass-morphism {
+            background: rgba(30, 41, 59, 0.4);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .text-gradient {
+            background: linear-gradient(to right, #38bdf8, #818cf8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .bento-grid {
+            display: grid;
+            grid-template-columns: repeat(12, 1fr);
+            gap: 1.5rem;
+        }
     </style>
 </head>
-<body class="bg-slate-100 min-h-screen flex items-center justify-center p-6">
+<body class="overflow-x-hidden">
 
-    <div class="w-full max-w-5xl bg-white rounded-2xl shadow-xl overflow-hidden">
-        
-        <div class="bg-slate-900 p-8 text-white flex justify-between items-center">
+    <!-- Navigation -->
+    <nav class="max-w-7xl mx-auto px-6 py-8 flex justify-between items-center relative z-10">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center font-black text-white">AI</div>
+            <span class="text-xl font-black tracking-tighter">INTERVIEW AI</span>
+        </div>
+        <div class="flex gap-8 items-center">
+            <a href="admin-login.html" class="text-[10px] font-black text-slate-500 hover:text-white uppercase tracking-widest">Admin Entry</a>
+            <a href="login.html" class="text-sm font-bold text-slate-400 hover:text-white transition">Login</a>
+            <a href="register.html" class="bg-white text-black px-6 py-2.5 rounded-xl font-bold text-sm hover:bg-slate-200 transition">Get Started</a>
+        </div>
+    </nav>
+
+    <header class="max-w-7xl mx-auto py-24 px-6 text-center relative">
+        <div class="absolute top-0 left-1/2 -translate-x-1/2 w-[1000px] h-[600px] bg-blue-600/10 rounded-full blur-[120px] -z-10"></div>
+        <h1 class="text-5xl md:text-7xl font-black mb-8 leading-[1.1] tracking-tight">Hire with <span class="text-gradient">Multimodal Intelligence</span></h1>
+        <p class="text-slate-400 text-lg md:text-xl max-w-2xl mx-auto mb-12 leading-relaxed">
+            Beyond text. Beyond video. Our AI hears conviction, sees engagement, and evaluates technical depth across any vertical.
+        </p>
+        <div class="flex flex-col md:flex-row justify-center gap-4">
+            <a href="register.html" class="bg-blue-600 hover:bg-blue-700 text-white px-10 py-5 rounded-2xl font-bold text-lg transition shadow-xl shadow-blue-500/20 active:scale-95">Start Enterprise Trial</a>
+            <a href="#features" class="glass-morphism px-10 py-5 rounded-2xl font-bold text-lg hover:bg-white/5 transition active:scale-95">Watch Demo</a>
+        </div>
+    </header>
+
+    <section class="max-w-7xl mx-auto px-6 py-32" id="features">
+        <div class="flex flex-col md:flex-row justify-between items-end mb-16 gap-6">
             <div>
-                <h1 class="text-2xl font-bold tracking-tight"><i class="fa-solid fa-robot mr-2"></i> AI Interview Intelligence</h1>
-                <p class="text-slate-400 text-sm mt-1">Enterprise Candidate Assessment Platform</p>
+                <h2 class="text-4xl font-black mb-4">Enterprise-Grade Insights</h2>
+                <p class="text-slate-400 font-medium">Next-generation evaluation for modern recruitment.</p>
             </div>
-            <div class="bg-slate-800 px-4 py-2 rounded-lg border border-slate-700">
-                <span class="text-xs text-slate-400 uppercase font-bold tracking-wider">Status</span>
-                <div class="flex items-center gap-2 mt-1">
-                    <span class="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>
-                    <span class="text-sm font-medium">System Operational</span>
-                </div>
+            <div class="text-right hidden md:block">
+                <span class="text-blue-500 font-black text-xs uppercase tracking-[0.3em]">Proprietary Multimodal Engine</span>
             </div>
         </div>
 
-        <div class="p-8">
-            <div id="status-container" class="hidden mb-8 p-6 bg-blue-50 border border-blue-100 rounded-xl flex flex-col items-center justify-center text-center">
-                <div class="loader mb-3"></div>
-                <h3 class="text-blue-900 font-semibold text-lg">Interview in Progress</h3>
-                <p class="text-blue-600 text-sm">The AI bot is recording and analyzing the session...</p>
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-6">
+            
+            <!-- Behavioral Synthesis Card -->
+            <div class="md:col-span-8 glass-morphism p-10 rounded-[2.5rem] relative overflow-hidden group">
+                <div class="absolute top-0 right-0 p-8 opacity-10 group-hover:opacity-20 transition-opacity">
+                    <svg class="w-32 h-32" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                </div>
+                <div class="flex items-center gap-3 mb-6 text-blue-400">
+                    <span class="font-black uppercase tracking-widest text-[10px] bg-blue-500/10 px-3 py-1 rounded-full border border-blue-500/20">Real-time AI Perception</span>
+                </div>
+                <h3 class="text-3xl font-black mb-6">Multimodal Behavioral Synthesis</h3>
+                <p class="text-slate-400 text-lg mb-10 leading-relaxed max-w-xl">
+                    Our system tracks <b>91% Eye Contact</b> and stable posture to detect true executive presence. It correlates visual cues with vocal conviction to deliver an unmatched <b>Communication Score</b>.
+                </p>
+                <div class="p-6 bg-slate-900/50 rounded-2xl border border-blue-500/30 backdrop-blur-md">
+                    <p class="italic text-sm text-blue-100 leading-relaxed">"The candidate exhibited excellent visual presence... contributing to a high perceived confidence level."</p>
+                </div>
             </div>
 
-            <div id="input-section" class="max-w-2xl mx-auto py-8">
-                <div class="grid gap-6">
-                    
+            <!-- Vertical Adaptability Card -->
+            <div class="md:col-span-4 glass-morphism p-10 rounded-[2.5rem] flex flex-col justify-between">
+                <div>
+                    <h3 class="text-2xl font-black mb-4 leading-tight">Any Vertical.<br>One AI.</h3>
+                    <p class="text-slate-400 text-sm leading-relaxed">
+                        From <b>Primary English Teachers</b> to <b>Software Engineers</b>, the AI adapts its expert persona to the specific role.
+                    </p>
+                </div>
+                <ul class="mt-12 space-y-4 text-xs font-bold uppercase tracking-widest">
+                    <li class="flex items-center gap-3"><span class="w-2 h-2 bg-blue-500 rounded-full shadow-[0_0_8px_rgba(59,130,246,0.5)]"></span> Engineering & Tech</li>
+                    <li class="flex items-center gap-3"><span class="w-2 h-2 bg-purple-500 rounded-full"></span> Early Years Pedagogy</li>
+                    <li class="flex items-center gap-3"><span class="w-2 h-2 bg-emerald-500 rounded-full"></span> Finance & Statistics</li>
+                    <li class="flex items-center gap-3"><span class="w-2 h-2 bg-rose-500 rounded-full"></span> Executive Leadership</li>
+                </ul>
+            </div>
+
+            <!-- Skill Vector Analytics Card -->
+            <div class="md:col-span-4 glass-morphism p-10 rounded-[2.5rem]">
+                <h3 class="text-xl font-black mb-8">Skill Vector Analysis</h3>
+                <div class="space-y-6">
                     <div>
-                        <label class="block text-slate-700 font-semibold mb-2 text-sm uppercase tracking-wide">Target Role</label>
-                        <div class="relative">
-                            <select id="job-select" class="w-full p-4 pl-12 bg-slate-50 border border-slate-200 rounded-xl appearance-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition text-slate-700 font-medium">
-                                <option value="" disabled selected>Loading Job Profiles...</option>
-                            </select>
-                            <i class="fa-solid fa-briefcase absolute left-4 top-1/2 transform -translate-y-1/2 text-slate-400"></i>
-                            <i class="fa-solid fa-chevron-down absolute right-4 top-1/2 transform -translate-y-1/2 text-slate-400 pointer-events-none"></i>
-                        </div>
-                        <p class="text-xs text-slate-400 mt-2">The AI will strictly evaluate against the criteria for this role.</p>
+                        <div class="flex justify-between text-[10px] font-black uppercase tracking-widest mb-2"><span>Technical Accuracy</span><span>85%</span></div>
+                        <div class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden"><div class="bg-blue-500 h-full rounded-full" style="width: 85%"></div></div>
                     </div>
-
-                    <div class="grid grid-cols-2 gap-6">
-                        <div>
-                            <label class="block text-slate-700 font-semibold mb-2 text-sm uppercase tracking-wide">Candidate Name</label>
-                            <div class="relative">
-                                <input type="text" id="candidate-name" class="w-full p-4 pl-12 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition" placeholder="e.g. Aasim Mistry">
-                                <i class="fa-solid fa-user absolute left-4 top-1/2 transform -translate-y-1/2 text-slate-400"></i>
-                            </div>
-                        </div>
-                        <div>
-                            <label class="block text-slate-700 font-semibold mb-2 text-sm uppercase tracking-wide">Meeting URL</label>
-                            <div class="relative">
-                                <input type="text" id="meeting-url" class="w-full p-4 pl-12 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition" placeholder="Google Meet / Zoom">
-                                <i class="fa-solid fa-video absolute left-4 top-1/2 transform -translate-y-1/2 text-slate-400"></i>
-                            </div>
-                        </div>
-                    </div>
-
-                    <button onclick="startInterview()" class="w-full mt-4 bg-gradient-to-r from-blue-600 to-indigo-700 hover:from-blue-700 hover:to-indigo-800 text-white font-bold py-4 rounded-xl shadow-lg transform transition active:scale-[0.98] flex justify-center items-center gap-3">
-                        <i class="fa-solid fa-rocket"></i> Launch AI Interviewer
-                    </button>
-                </div>
-            </div>
-
-            <div id="results-section" class="hidden">
-                <div class="flex justify-between items-end mb-6 border-b border-slate-200 pb-4">
                     <div>
-                        <h2 class="text-2xl font-bold text-slate-800">Assessment Report</h2>
-                        <p class="text-slate-500 text-sm">Generated by Gemini 2.5 Flash Enterprise Model</p>
+                        <div class="flex justify-between text-[10px] font-black uppercase tracking-widest mb-2"><span>Communication</span><span>91%</span></div>
+                        <div class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden"><div class="bg-purple-500 h-full rounded-full" style="width: 91%"></div></div>
                     </div>
-                    <div class="flex gap-3">
-                        <button onclick="downloadPDF()" class="px-5 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-sm font-medium transition flex items-center gap-2">
-                            <i class="fa-solid fa-file-pdf"></i> Export PDF
-                        </button>
-                        <button onclick="window.location.search = '?new=true'" class="px-5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-sm font-medium transition">
-                            New Session
-                        </button>
+                    <div>
+                        <div class="flex justify-between text-[10px] font-black uppercase tracking-widest mb-2"><span>Confidence</span><span>78%</span></div>
+                        <div class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden"><div class="bg-emerald-500 h-full rounded-full" style="width: 78%"></div></div>
                     </div>
                 </div>
+                <p class="mt-10 text-[10px] text-slate-500 font-black uppercase tracking-widest">Trajectory Tracking Active</p>
+            </div>
 
-                <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                    <div class="lg:col-span-1">
-                        <div class="bg-black rounded-xl overflow-hidden shadow-lg sticky top-6">
-                            <video id="interview-video" controls class="w-full h-auto"></video>
-                            <div class="p-3 bg-slate-900 text-white text-xs flex justify-between">
-                                <span><i class="fa-solid fa-video mr-1"></i> Recording Archive</span>
-                                <span class="text-slate-400">Recall.ai Source</span>
-                            </div>
-                        </div>
+            <!-- Expert Recommendations Card -->
+            <div class="md:col-span-8 glass-morphism p-10 rounded-[2.5rem] border-l-4 border-blue-500">
+                <h3 class="text-2xl font-black mb-4">Expert Recommendations</h3>
+                <p class="text-slate-400 mb-8 text-sm leading-relaxed">Candidates receive "Ideal Responses" to foster growth after every session. Bridging the gap between performance and excellence.</p>
+                <div class="bg-slate-900/80 p-6 rounded-2xl border border-white/5">
+                    <div class="flex items-center gap-2 mb-3">
+                        <span class="text-blue-500 font-black text-[10px] uppercase">Case Study: Pedagogy</span>
                     </div>
-
-                    <div class="lg:col-span-2">
-                        <div id="printable-report" class="bg-slate-50 p-8 rounded-xl border border-slate-200 prose max-w-none text-slate-700">
-                            <div id="ai-content" class="whitespace-pre-line leading-relaxed"></div>
-                        </div>
-                    </div>
+                    <p class="text-sm font-bold text-white mb-2">Q: How do you help young learners sound out words?</p>
+                    <p class="text-xs text-slate-400 italic">"My primary approach involves systematic phonics instruction, using visual aids and rhythmic repetition..."</p>
                 </div>
             </div>
+
         </div>
-    </div>
+    </section>
 
-    <script>
-        // 1. Fetch Jobs on Load
-        window.addEventListener('DOMContentLoaded', async () => {
-            // Check for new session request
-            const urlParams = new URLSearchParams(window.location.search);
-            if (urlParams.get('new') === 'true') {
-                window.history.replaceState({}, document.title, "/");
-                fetchJobs(); // Only fetch jobs
-                return; 
-            }
+    <!-- SaaS Pricing Tiers -->
+    <section class="max-w-7xl mx-auto px-6 py-24" id="pricing">
+        <div class="text-center mb-16">
+            <h2 class="text-4xl md:text-5xl font-black mb-4">Plans for Every <span class="text-gradient">Growth Stage</span></h2>
+            <p class="text-slate-400 font-medium">Scale your recruitment intelligence as you grow.</p>
+        </div>
 
-            // Check for previous session
-            try {
-                const response = await fetch('http://localhost:3000/api/latest-interview');
-                const data = await response.json();
-                if (data && data.bot_id) {
-                    if (data.status === 'completed') showResults(data);
-                    else trackInterview(data.bot_id);
-                } else {
-                    fetchJobs(); // No previous session, show form
-                }
-            } catch (err) { fetchJobs(); }
-        });
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+            
+            <div class="glass-morphism p-10 rounded-[2.5rem] border border-white/5 flex flex-col hover:bg-white/5 transition-all">
+                <h3 class="text-xl font-black mb-2 uppercase tracking-widest text-slate-400">Free</h3>
+                <p class="text-slate-500 text-sm mb-6 leading-relaxed">For individuals practicing for their next big role.</p>
+                <div class="text-5xl font-black mb-10">$0<span class="text-sm text-slate-500 font-bold ml-1">/mo</span></div>
+                <ul class="space-y-5 mb-12 flex-grow text-xs font-bold uppercase tracking-widest text-slate-400">
+                    <li class="flex items-center gap-3 text-slate-300">
+                        <svg class="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
+                        2 AI Interviews / mo
+                    </li>
+                    <li class="flex items-center gap-3 text-slate-300">
+                        <svg class="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
+                        Basic Text Transcription
+                    </li>
+                    <li class="flex items-center gap-3 opacity-30">
+                        <svg class="w-4 h-4 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M6 18L18 6M6 6l12 12"></path></svg>
+                        Direct Audio Analysis
+                    </li>
+                    <li class="flex items-center gap-3 opacity-30">
+                        <svg class="w-4 h-4 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M6 18L18 6M6 6l12 12"></path></svg>
+                        Behavioral Synthesis
+                    </li>
+                </ul>
+                <button class="w-full py-4 rounded-xl border border-white/10 hover:bg-white/10 transition font-black text-xs uppercase tracking-widest">Get Started</button>
+            </div>
 
-        async function fetchJobs() {
-            try {
-                const res = await fetch('http://localhost:3000/api/jobs');
-                const jobs = await res.json();
-                const select = document.getElementById('job-select');
-                
-                select.innerHTML = '<option value="" disabled selected>Select a Job Role...</option>';
-                if(jobs.length === 0) {
-                     select.innerHTML += '<option value="" disabled>No jobs found in database</option>';
-                }
-                jobs.forEach(job => {
-                    const option = document.createElement('option');
-                    option.value = job.id;
-                    option.textContent = job.title;
-                    select.appendChild(option);
-                });
-            } catch (err) {
-                console.error("Error fetching jobs");
-            }
-        }
+            <div class="glass-morphism p-10 rounded-[2.5rem] border-2 border-blue-500/50 relative flex flex-col scale-105 shadow-2xl shadow-blue-500/10">
+                <div class="absolute -top-4 left-1/2 -translate-x-1/2 bg-blue-600 text-white text-[10px] py-1.5 px-6 rounded-full font-black uppercase tracking-[0.2em] shadow-lg shadow-blue-500/40">Most Popular</div>
+                <h3 class="text-xl font-black mb-2 uppercase tracking-widest text-white">Pro</h3>
+                <p class="text-slate-400 text-sm mb-6 leading-relaxed">For professionals aiming for 90th percentile performance.</p>
+                <div class="text-5xl font-black mb-10 text-white">$29<span class="text-sm text-slate-500 font-bold ml-1">/mo</span></div>
+                <ul class="space-y-5 mb-12 flex-grow text-xs font-bold uppercase tracking-widest text-slate-200">
+                    <li class="flex items-center gap-3">
+                        <svg class="w-4 h-4 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
+                        Unlimited AI Interviews
+                    </li>
+                    <li class="flex items-center gap-3">
+                        <svg class="w-4 h-4 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
+                        Direct Audio Analysis
+                    </li>
+                    <li class="flex items-center gap-3">
+                        <svg class="w-4 h-4 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
+                        91% Eye Contact Tracking
+                    </li>
+                    <li class="flex items-center gap-3">
+                        <svg class="w-4 h-4 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
+                        Expert Recommendations
+                    </li>
+                </ul>
+                <button class="w-full py-4 rounded-xl bg-blue-600 hover:bg-blue-500 transition font-black text-xs uppercase tracking-widest shadow-lg shadow-blue-500/20 active:scale-95">Start Pro Trial</button>
+            </div>
 
-        async function startInterview() {
-            const name = document.getElementById('candidate-name').value;
-            const url = document.getElementById('meeting-url').value;
-            const jobId = document.getElementById('job-select').value;
+            <div class="glass-morphism p-10 rounded-[2.5rem] border border-white/5 flex flex-col hover:bg-white/5 transition-all">
+                <h3 class="text-xl font-black mb-2 uppercase tracking-widest text-slate-400">Enterprise</h3>
+                <p class="text-slate-500 text-sm mb-6 leading-relaxed">For HR teams and recruitment agencies.</p>
+                <div class="text-5xl font-black mb-10 text-slate-200">Custom</div>
+                <ul class="space-y-5 mb-12 flex-grow text-xs font-bold uppercase tracking-widest text-slate-400">
+                    <li class="flex items-center gap-3 text-slate-300">
+                        <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
+                        Multi-Tenant Dashboard
+                    </li>
+                    <li class="flex items-center gap-3 text-slate-300">
+                        <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
+                        Industry Verticals Unlocked
+                    </li>
+                    <li class="flex items-center gap-3 text-slate-300">
+                        <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
+                        Skill Vector Calibration
+                    </li>
+                    <li class="flex items-center gap-3 text-slate-300">
+                        <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
+                        Dedicated Support
+                    </li>
+                </ul>
+                <button class="w-full py-4 rounded-xl glass-morphism hover:bg-white/10 transition font-black text-xs uppercase tracking-widest border border-white/10">Contact Sales</button>
+            </div>
 
-            if (!name || !url || !jobId) return alert("Please complete all fields (Role, Name, URL)");
+        </div>
+    </section>
 
-            const btn = document.querySelector('button');
-            const originalText = btn.innerHTML;
-            btn.innerHTML = '<div class="loader mr-2"></div> Connecting...';
-            btn.disabled = true;
+    <footer class="max-w-7xl mx-auto px-6 py-20 border-t border-white/5 text-center">
+        <p class="text-slate-500 text-xs font-bold uppercase tracking-widest">© 2026 Interview AI | Enterprise Multimodal Evaluation Engine</p>
+    </footer>
 
-            try {
-                const res = await fetch('http://localhost:3000/api/invite-bot', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ 
-                        candidate_name: name, 
-                        meeting_url: url,
-                        job_id: jobId // <--- Sending the Job ID
-                    })
-                });
-
-                const data = await res.json();
-                if (data.bot_id) trackInterview(data.bot_id);
-            } catch (err) {
-                alert("Launch Failed");
-                btn.innerHTML = originalText;
-                btn.disabled = false;
-            }
-        }
-
-        function trackInterview(botId) {
-            document.getElementById('input-section').classList.add('hidden');
-            document.getElementById('status-container').classList.remove('hidden');
-
-            const poll = setInterval(async () => {
-                const res = await fetch(`http://localhost:3000/api/interview-status/${botId}`);
-                const data = await res.json();
-                if (data.status === 'completed') {
-                    clearInterval(poll);
-                    showResults(data);
-                }
-            }, 5000);
-        }
-
-        function showResults(data) {
-            document.getElementById('status-container').classList.add('hidden');
-            document.getElementById('input-section').classList.add('hidden');
-            document.getElementById('results-section').classList.remove('hidden');
-
-            if (data.recording_url) document.getElementById('interview-video').src = data.recording_url;
-            const reportText = data.analysis_results.report || data.analysis_results;
-            document.getElementById('ai-content').innerText = reportText;
-        }
-
-        function downloadPDF() {
-            const element = document.getElementById('printable-report');
-            html2pdf().set({
-                margin: 0.5,
-                filename: 'Candidate_Evaluation_Enterprise.pdf',
-                image: { type: 'jpeg', quality: 0.98 },
-                html2canvas: { scale: 2 },
-                jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' }
-            }).from(element).save();
-        }
-    </script>
 </body>
 </html>

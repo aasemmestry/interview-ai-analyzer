@@ -3,3 +3,15 @@ node_modules/
 temp_*.mp4
 *.log
 .DS_Store
+recordings/
+uploads/
+test_models.js
+reset_pass.js
+inspect_bot.js
+check_models.js
+interview_backup.sql
+ref.wav
+*.mp3
+*.webm
+*.wav
+.zencoder/

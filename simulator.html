@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Live Interview | Behavioral Analysis Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/vision_bundle.mjs" crossorigin="anonymous"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #000; }
+        .font-mono { font-family: 'JetBrains Mono', monospace; }
+
+        /* --- UI Polish & Animations --- */
+        .aura-container {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 140%;
+            height: 140%;
+            background: radial-gradient(circle, rgba(99, 102, 241, 0.25) 0%, rgba(99, 102, 241, 0) 70%);
+            z-index: -1;
+            filter: blur(80px);
+            opacity: 0.4;
+            transition: transform 0.1s ease-out, opacity 0.2s ease-in-out;
+            pointer-events: none;
+        }
+
+        .video-wrapper {
+            position: relative;
+            border-radius: 2.5rem;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 0 60px rgba(0, 0, 0, 0.6);
+            background: #0f172a;
+        }
+
+        #live-transcript-box {
+            scrollbar-width: thin;
+            scrollbar-color: #3b82f6 #1e293b;
+        }
+        #live-transcript-box::-webkit-scrollbar { width: 6px; }
+        #live-transcript-box::-webkit-scrollbar-track { background: #1e293b; }
+        #live-transcript-box::-webkit-scrollbar-thumb { background-color: #3b82f6; border-radius: 10px; }
+
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.6);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        @keyframes pulse-ring {
+            0% { transform: scale(0.8); opacity: 0.5; }
+            100% { transform: scale(2); opacity: 0; }
+        }
+        
+        .recording-dot {
+            width: 10px; height: 10px; background-color: #ef4444;
+            border-radius: 50%; display: inline-block;
+            box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+            animation: pulse-red 2s infinite;
+        }
+        @keyframes pulse-red {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+    </style>
+</head>
+<body class="text-white h-screen flex flex-col overflow-hidden selection:bg-indigo-500 selection:text-white">
+
+    <script>
+        const authUser = JSON.parse(localStorage.getItem('auth_user'));
+        if (!authUser) window.location.href = 'login.html';
+    </script>
+
+    <header class="h-16 border-b border-white/5 flex items-center justify-between px-8 bg-[#050505]">
+        <div class="flex items-center gap-4">
+            <a href="index.html" class="flex items-center gap-2 hover:opacity-80 transition-opacity">
+                <div class="recording-dot"></div>
+                <span class="font-bold tracking-wider text-sm text-gray-200">LIVE SESSION</span>
+            </a>
+            <div class="h-4 w-px bg-white/10"></div>
+            <span id="role-display" class="text-xs font-mono text-gray-500 uppercase">Not Initialized</span>
+        </div>
+        
+        <div class="flex items-center gap-6">
+            <div class="flex items-center gap-2 bg-white/5 px-4 py-1.5 rounded-full border border-white/5">
+                <svg class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                <span id="timer" class="font-mono text-lg font-bold text-blue-50">00:00</span>
+            </div>
+            <button onclick="window.location.href='dashboard.html'" class="text-xs font-bold text-gray-500 hover:text-white transition-colors uppercase tracking-widest">Exit Session</button>
+        </div>
+    </header>
+
+    <main class="flex-grow flex p-8 gap-8 overflow-hidden relative">
+        
+        <div class="w-2/3 flex flex-col gap-6 h-full">
+            <div class="video-wrapper flex-grow relative group">
+                <div class="aura-container"></div>
+                <video id="webcam" autoplay muted playsinline class="w-full h-full object-cover scale-x-[-1]"></video>
+                
+                <canvas id="output_canvas" class="absolute inset-0 w-full h-full pointer-events-none opacity-30 hidden"></canvas>
+
+                <div class="absolute bottom-8 left-8 right-8 glass-panel p-6 rounded-2xl flex items-end justify-between transition-all duration-300">
+                    <div class="w-full mr-8">
+                        <div class="flex justify-between items-center mb-3">
+                            <span class="text-[10px] font-black uppercase tracking-[0.2em] text-indigo-300">Confidence Score</span>
+                            <span id="meterText" class="text-xs font-bold text-white">Analyzing...</span>
+                        </div>
+                        <div class="w-full bg-gray-700/50 h-2 rounded-full overflow-hidden">
+                            <div id="confidenceBar" class="bg-gradient-to-r from-indigo-500 to-purple-500 h-full w-0 transition-all duration-700 ease-out shadow-[0_0_15px_rgba(99,102,241,0.5)]"></div>
+                        </div>
+                    </div>
+                    
+                    <div class="flex items-center gap-1 h-8">
+                        <div class="w-1 bg-indigo-500 animate-[bounce_1s_infinite] h-3"></div>
+                        <div class="w-1 bg-indigo-400 animate-[bounce_1.2s_infinite] h-6"></div>
+                        <div class="w-1 bg-indigo-600 animate-[bounce_0.8s_infinite] h-4"></div>
+                        <div class="w-1 bg-indigo-500 animate-[bounce_1.1s_infinite] h-7"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="h-1/3 flex gap-6">
+                <div class="w-1/3 glass-panel rounded-2xl p-6 flex flex-col justify-between">
+                    <div>
+                        <h4 class="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-2">System Status</h4>
+                        <div class="flex items-center gap-2">
+                            <span class="relative flex h-3 w-3">
+                              <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                              <span class="relative inline-flex rounded-full h-3 w-3 bg-green-500"></span>
+                            </span>
+                            <span id="system-status-text" class="text-sm font-bold text-white">Active</span>
+                        </div>
+                    </div>
+                    <div class="text-[10px] text-gray-600 font-mono">
+                        LATENCY: <span class="text-green-400">~120ms</span><br>
+                        
+                        AI MODEL: <span class="text-indigo-400">Gemini Pro / GPT-4</span><br>
+                        
+                        VOICE: <span class="text-purple-400">Microsoft Edge Neural</span>
+                    </div>
+                </div>
+
+                <div class="w-2/3 glass-panel rounded-2xl p-6 flex flex-col relative overflow-hidden">
+                    <h4 class="text-[10px] font-black text-blue-400 uppercase tracking-widest mb-4 sticky top-0 bg-[#0f172a]/0 backdrop-blur-sm z-10">Real-time Perception</h4>
+                    <div id="live-transcript-box" class="flex-grow font-mono text-sm leading-relaxed text-gray-300 overflow-y-auto pb-2">
+                        <span class="text-gray-600 italic">Waiting for voice input...</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="w-1/3 flex flex-col h-full gap-6">
+            <div class="flex-grow glass-panel rounded-[2.5rem] p-8 flex flex-col items-center text-center shadow-2xl relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-32 bg-gradient-to-b from-blue-900/20 to-transparent pointer-events-none"></div>
+                
+                <div class="relative w-24 h-24 mb-8">
+                    <div class="absolute inset-0 bg-blue-500 rounded-full blur-xl opacity-20 animate-pulse"></div>
+                    <div class="relative w-full h-full bg-gradient-to-br from-blue-600 to-indigo-700 rounded-full flex items-center justify-center shadow-inner border border-white/10">
+                        <span class="text-2xl font-bold text-white">AI</span>
+                    </div>
+                </div>
+
+                <div id="questionContainer" class="w-full overflow-y-auto custom-scrollbar">
+                    <p id="questionText" class="text-xl font-medium text-white leading-relaxed">
+                        Initializing interview environment...
+                    </p>
+                </div>
+            </div>
+
+            <button id="nextBtn" disabled class="group relative w-full bg-white text-black h-24 rounded-2xl font-black text-lg uppercase tracking-wider shadow-[0_0_30px_rgba(255,255,255,0.1)] hover:shadow-[0_0_50px_rgba(255,255,255,0.3)] transition-all transform active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none overflow-hidden">
+                <span class="relative z-10 flex items-center justify-center gap-3">
+                    <span id="btnText">Waiting for Setup...</span>
+                    <svg id="btnIcon" class="w-5 h-5 transition-transform group-hover:translate-x-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+                </span>
+            </button>
+        </div>
+    </main>
+
+    <div id="loadingOverlay" class="hidden fixed inset-0 bg-black/90 backdrop-blur-xl z-[200] flex flex-col items-center justify-center">
+        <div class="relative w-24 h-24 mb-8">
+            <div class="absolute inset-0 border-4 border-t-indigo-500 border-r-transparent border-b-purple-500 border-l-transparent rounded-full animate-spin"></div>
+            <div class="absolute inset-2 border-4 border-t-transparent border-r-blue-500 border-b-transparent border-l-cyan-500 rounded-full animate-[spin_reverse_1s_infinite]"></div>
+        </div>
+        <h2 class="text-2xl font-bold text-white mb-2">Finalizing Analysis</h2>
+        <p class="text-gray-400 font-mono text-sm animate-pulse">Processing multimodal data stream...</p>
+    </div>
+
+<script type="module">
+    import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/vision_bundle.mjs";
+
+    // Configuration
+    const API_BASE = window.location.origin === 'null' || window.location.protocol === 'file:' ? 'http://localhost:3000' : '';
+    
+    // State
+    let faceLandmarker;
+    let video = document.getElementById("webcam");
+    let recognition;
+    let isRecording = false;
+    let currentQuestionIndex = 0;
+    let questions = [];
+    let conversationHistory = [];
+    let timerInterval;
+    let secondsElapsed = 0;
+    let mediaRecorder;
+    let audioChunks = [];
+    let audioBlob = null;
+    let currentAudio = null;
+    let finalTranscript = "";
+    let lastVideoTime = -1; // Throttling fix
+
+    // Detect Safari (It hates WebGL/GPU delegates in MediaPipe)
+    const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+
+    // ================= MEDIA PIPE (VISION) =================
+    async function initVisualAI() {
+        try {
+            const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm");
+            
+            // SAFARI FIX: Force CPU delegate to prevent crash
+            const selectedDelegate = isSafari ? "CPU" : "GPU";
+            console.log(`System: Initializing Vision AI on ${selectedDelegate} (Safari Safe Mode: ${isSafari})`);
+
+            faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
+                baseOptions: {
+                    modelAssetPath: `https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task`,
+                    delegate: selectedDelegate
+                },
+                outputFaceBlendshapes: true,
+                runningMode: "VIDEO",
+                numFaces: 1
+            });
+            // Start tracking loop
+            predictWebcam();
+        } catch (error) {
+            console.error("MediaPipe Init Error:", error);
+            alert("Vision AI failed to load. Please try Chrome for best performance.");
+        }
+    }
+
+    async function predictWebcam() {
+        // Throttling: Only process if video has advanced
+        if (faceLandmarker && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
+            lastVideoTime = video.currentTime;
+            let startTimeMs = performance.now();
+            
+            try {
+                const results = faceLandmarker.detectForVideo(video, startTimeMs);
+                if (results.faceBlendshapes && results.faceBlendshapes.length > 0) {
+                    processFaceData(results.faceBlendshapes[0].categories);
+                }
+            } catch (err) {
+                // Ignore transient frame errors
+            }
+        }
+        window.requestAnimationFrame(predictWebcam);
+    }
+
+    function processFaceData(blendshapes) {
+        // Extract key metrics
+        const smileLeft = blendshapes.find(s => s.categoryName === 'mouthSmileLeft').score;
+        const smileRight = blendshapes.find(s => s.categoryName === 'mouthSmileRight').score;
+        const eyeLookInLeft = blendshapes.find(s => s.categoryName === 'eyeLookInLeft').score;
+        const eyeLookInRight = blendshapes.find(s => s.categoryName === 'eyeLookInRight').score;
+        const browDownLeft = blendshapes.find(s => s.categoryName === 'browDownLeft').score;
+
+        // Calculations
+        const smileAvg = (smileLeft + smileRight) / 2;
+        const eyeContact = 1 - ((eyeLookInLeft + eyeLookInRight) / 2); // Inverted: Looking away is bad
+        const stress = browDownLeft; 
+
+        // Composite Confidence Score (0-100)
+        let confidence = (smileAvg * 0.3) + (eyeContact * 0.5) + ((1 - stress) * 0.2);
+        confidence = Math.min(Math.max(confidence * 100, 10), 100);
+
+        // Update UI
+        const bar = document.getElementById('confidenceBar');
+        const text = document.getElementById('meterText');
+        
+        if(bar) bar.style.width = `${confidence}%`;
+        
+        // Logic for "Human" text
+        if(text) {
+            if (confidence > 80) text.innerText = "High Engagement";
+            else if (confidence > 50) text.innerText = "Steady";
+            else text.innerText = "Low Eye Contact";
+        }
+
+        // Store for current moment
+        window.currentVisualData = {
+            eyeContact: Math.round(eyeContact * 100),
+            smiling: Math.round(smileAvg * 100),
+            stress: Math.round(stress * 100),
+            confidence: Math.round(confidence)
+        };
+    }
+
+    // ================= AUDIO VISUALIZER (AURA) =================
+    // Only initialized after user interaction to prevent Safari blocking
+    function startAuraVisualizer(stream) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContext) return;
+
+        const audioContext = new AudioContext();
+        const source = audioContext.createMediaStreamSource(stream);
+        const analyser = audioContext.createAnalyser();
+        analyser.fftSize = 256;
+        source.connect(analyser);
+
+        const dataArray = new Uint8Array(analyser.frequencyBinCount);
+        const aura = document.querySelector('.aura-container');
+
+        function animateAura() {
+            analyser.getByteFrequencyData(dataArray);
+            
+            // Get average volume
+            let sum = 0;
+            for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
+            let average = sum / dataArray.length;
+
+            // Map to scale/opacity
+            const scale = 1 + (average / 100); 
+            const opacity = 0.4 + (average / 200);
+
+            if (aura) {
+                aura.style.transform = `translate(-50%, -50%) scale(${scale})`;
+                aura.style.opacity = opacity;
+            }
+            requestAnimationFrame(animateAura);
+        }
+        animateAura();
+    }
+
+    // ================= LOGIC: AUTO-INITIALIZATION =================
+    async function initInterview() {
+        const role = localStorage.getItem('target_role');
+        const jobDesc = localStorage.getItem('job_description');
+        const diff = localStorage.getItem('interview_difficulty');
+
+        if (!role) {
+            console.warn("Session data missing. Redirecting to setup.");
+            window.location.href = 'resume.html';
+            return;
+        }
+
+        const roleDisplay = document.getElementById('role-display');
+        if(roleDisplay) roleDisplay.innerText = role.toUpperCase();
+
+        try {
+            // 1. Init Session API
+            const res = await fetch(`${API_BASE}/api/interview/init`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
+                },
+                body: JSON.stringify({
+                    role: role,
+                    job_description: jobDesc,
+                    difficulty: diff
+                })
+            });
+
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || "Init failed");
+
+            // 2. Set State
+            questions = [data.question]; 
+            
+            // 3. Start Flow
+            displayQuestion(questions[0]);
+            await speakText(questions[0]);
+            
+            startTimer();
+            initRecognition();
+            isRecording = true;
+
+            // Update Button
+            const nextBtn = document.getElementById('nextBtn');
+            nextBtn.disabled = false;
+            nextBtn.innerHTML = `
+                <span class="relative z-10 flex items-center justify-center gap-3">
+                    <span id="btnText">Submit Answer</span>
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+                </span>
+            `;
+
+            fetchAdditionalQuestions(role);
+
+        } catch (err) {
+            console.error("Initialization Error:", err);
+            const fallbackQuestions = [
+                "Tell me about a challenging technical problem you've solved recently.",
+                "Describe your experience with the technology stack mentioned in your resume.",
+                "How do you handle conflict or differing opinions within a team setting?",
+                "Walk me through your most significant project and your specific contribution."
+            ];
+            const randomFallback = fallbackQuestions[Math.floor(Math.random() * fallbackQuestions.length)];
+            
+            console.log("Starting fallback mode with question:", randomFallback);
+            
+            questions = [randomFallback];
+            displayQuestion(questions[0]);
+            speakText(questions[0]);
+            
+            startTimer();
+            initRecognition();
+            isRecording = true;
+            document.getElementById('nextBtn').disabled = false;
+            document.getElementById('btnText').innerText = "Submit Answer";
+        }
+    }
+
+    async function fetchAdditionalQuestions(role) {
+        try {
+            const res = await fetch(`${API_BASE}/api/get-questions`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` },
+                body: JSON.stringify({ role })
+            });
+            const data = await res.json();
+            if (data.questions && Array.isArray(data.questions)) {
+                questions = [...questions, ...data.questions];
+            }
+        } catch (e) { console.warn("Background fetch failed", e); }
+    }
+
+    // ================= LOGIC: INTERVIEW FLOW =================
+    function displayQuestion(text) {
+        const container = document.getElementById('questionText');
+        container.innerText = text;
+        container.classList.remove('opacity-0');
+        container.classList.add('animate-fade-in');
+    }
+
+    // --- REMOTE TTS BRIDGE ---
+    async function speakText(text) {
+        if (currentAudio) { currentAudio.pause(); }
+        
+        try {
+            const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+            const TTS_URL = isLocal 
+                ? 'https://interview.datagreen.in/api/speak' 
+                : `${API_BASE}/api/speak`;
+
+            console.log(`Attempting TTS via: ${TTS_URL}`);
+
+            const response = await fetch(TTS_URL, {
+                method: 'POST',
+                headers: { 
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
+                },
+                body: JSON.stringify({ text })
+            });
+
+            if (!response.ok) {
+                const errData = await response.json().catch(() => ({}));
+                throw new Error(errData.error || `Server Error ${response.status}`);
+            }
+
+            const blob = await response.blob();
+            const url = URL.createObjectURL(blob);
+            currentAudio = new Audio(url);
+            
+            currentAudio.onplay = () => console.log("✅ TTS Audio playing");
+            currentAudio.onerror = (e) => console.error("❌ Audio element error:", e);
+            
+            await currentAudio.play();
+
+        } catch (err) {
+            console.warn("❌ TTS Failed:", err.message);
+            console.log("Falling back to browser voice...");
+            const u = new SpeechSynthesisUtterance(text);
+            u.rate = 0.9;
+            u.pitch = 1.0;
+            window.speechSynthesis.speak(u);
+        }
+    }
+
+    // --- SPEECH RECOGNITION ---
+    function initRecognition() {
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognition) return alert("Browser does not support Speech API");
+
+        recognition = new SpeechRecognition();
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.lang = 'en-US';
+
+        recognition.onresult = (event) => {
+            let interimTranscript = '';
+            for (let i = event.resultIndex; i < event.results.length; ++i) {
+                if (event.results[i].isFinal) {
+                    finalTranscript += event.results[i][0].transcript + " ";
+                } else {
+                    interimTranscript += event.results[i][0].transcript;
+                }
+            }
+            const box = document.getElementById('live-transcript-box');
+            if(box) {
+                box.innerHTML = `<span class="text-white">${finalTranscript}</span> <span class="text-gray-500">${interimTranscript}</span>`;
+                box.scrollTop = box.scrollHeight;
+            }
+        };
+
+        recognition.start();
+    }
+
+    // --- BUTTON LOGIC ---
+    document.getElementById('nextBtn').onclick = async () => {
+        if (!isRecording) return;
+
+        conversationHistory.push({
+            question: questions[currentQuestionIndex],
+            answer: finalTranscript.trim() || "(No Answer Detected)",
+            visual_data: window.currentVisualData || { eyeContact: 50, smiling: 0, confidence: 50 }
+        });
+
+        currentQuestionIndex++;
+        finalTranscript = ""; 
+        const box = document.getElementById('live-transcript-box');
+        if(box) box.innerHTML = '<span class="text-gray-600 italic">Listening...</span>';
+
+        if (currentQuestionIndex < questions.length) {
+            displayQuestion(questions[currentQuestionIndex]);
+            await speakText(questions[currentQuestionIndex]);
+            
+            if (currentQuestionIndex === questions.length - 1) {
+                document.getElementById('btnText').innerText = "Finish Interview";
+            }
+        } else {
+            finishInterview();
+        }
+    };
+
+    async function finishInterview() {
+        isRecording = false;
+        clearInterval(timerInterval);
+        if (recognition) recognition.stop();
+        if (mediaRecorder) mediaRecorder.stop(); 
+
+        document.getElementById('loadingOverlay').classList.remove('hidden');
+        
+        await new Promise(r => setTimeout(r, 1000));
+
+        const formData = new FormData();
+        formData.append('session_data', JSON.stringify(conversationHistory));
+        formData.append('role', localStorage.getItem('target_role'));
+        formData.append('user_id', JSON.parse(localStorage.getItem('auth_user')).id);
+        if (audioBlob) {
+            formData.append('audio', audioBlob, 'full_session.webm');
+        }
+
+        try {
+            const res = await fetch(`${API_BASE}/api/analyze-answer`, {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` },
+                body: formData
+            });
+            
+            const result = await res.json();
+            localStorage.setItem('interview_results', JSON.stringify([result]));
+            window.location.href = 'dashboard.html';
+
+        } catch (err) {
+            console.error(err);
+            alert("Analysis failed. Check console.");
+            document.getElementById('loadingOverlay').classList.add('hidden');
+        }
+    }
+
+    function startTimer() {
+        timerInterval = setInterval(() => {
+            secondsElapsed++;
+            const mins = Math.floor(secondsElapsed / 60).toString().padStart(2, '0');
+            const secs = (secondsElapsed % 60).toString().padStart(2, '0');
+            const timerEl = document.getElementById('timer');
+            if(timerEl) timerEl.innerText = `${mins}:${secs}`;
+        }, 1000);
+    }
+
+    // ================= BOOTSTRAP =================
+    window.onload = async () => {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+            if(video) video.srcObject = stream;
+            
+            // Start Aura only after we have stream
+            startAuraVisualizer(stream);
+            initVisualAI();
+
+            // Start Audio Recorder
+            mediaRecorder = new MediaRecorder(stream);
+            mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+            mediaRecorder.onstop = () => { audioBlob = new Blob(audioChunks, { type: 'audio/webm' }); };
+            mediaRecorder.start();
+
+            // AUTO-INIT INTERVIEW
+            initInterview();
+
+        } catch (err) {
+            alert("Camera/Mic access required!");
+            console.error(err);
+        }
+    };
+
+</script>
+</body>
+</html>

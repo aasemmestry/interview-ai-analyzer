@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Interview AI | Enterprise Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .glass-card-dark {
+            background: rgba(15, 23, 42, 0.6);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+        .glass-hover {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .glass-hover:hover {
+            background: rgba(30, 41, 59, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            transform: translateY(-4px);
+        }
+        .indigo-glow {
+            box-shadow: 0 0 20px rgba(99, 102, 241, 0.2);
+        }
+        @keyframes fade-in {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in { animation: fade-in 0.6s ease-out forwards; }
+        @media print { .no-print { display: none !important; } }
+        
+        /* Expert Recommendations Styling */
+        .ideal-response-box {
+            background: rgba(15, 23, 42, 0.8);
+            border-left: 4px solid #38bdf8;
+            padding: 1.25rem;
+            margin-top: 1rem;
+            border-radius: 12px;
+            font-size: 0.95rem;
+            line-height: 1.6;
+        }
+        .recommendation-question {
+            font-weight: 700;
+            color: #38bdf8;
+            margin-bottom: 0.5rem;
+            display: block;
+        }
+    </style>
+</head>
+<body class="bg-[#020617] text-slate-200 min-h-screen p-6 md:p-12">
+    <div class="fixed top-6 right-12 flex gap-4 no-print z-[100]">
+        <a href="index.html" class="text-[10px] font-black text-indigo-400 uppercase tracking-widest bg-indigo-500/10 px-4 py-2 rounded-xl border border-indigo-500/10 hover:bg-indigo-500/20 transition-all backdrop-blur-md">Home</a>
+        <span id="userName" class="text-[10px] font-black text-slate-500 uppercase tracking-widest bg-white/5 px-4 py-2 rounded-xl border border-white/5 backdrop-blur-md"></span>
+        <button onclick="logout()" class="text-[10px] font-black text-rose-500 uppercase tracking-widest bg-rose-500/10 px-4 py-2 rounded-xl border border-rose-500/10 hover:bg-rose-500/20 transition-all backdrop-blur-md">Logout</button>
+    </div>
+
+    <script>
+        // Auth Check
+        const authUser = JSON.parse(localStorage.getItem('auth_user'));
+        const authToken = localStorage.getItem('auth_token');
+        if (!authUser || !authUser.name || !authToken) window.location.href = 'login.html';
+        
+        // Handle read-only mode for admin viewing students
+        const urlParams = new URLSearchParams(window.location.search);
+        const viewUserId = urlParams.get('user_id');
+        const isReadOnly = !!viewUserId && viewUserId != authUser.id;
+
+        if (!isReadOnly) {
+            document.getElementById('userName').innerText = authUser.name;
+        }
+
+        function logout() {
+            localStorage.removeItem('auth_user');
+            localStorage.removeItem('auth_token');
+            window.location.href = 'index.html';
+        }
+    </script>
+
+    <div id="dashboard-content" class="max-w-7xl mx-auto">
+        <!-- Branded PDF Header (Hidden on Screen, Visible on PDF) -->
+        <div id="pdf-header" class="hidden mb-12 border-b border-white/10 pb-8">
+            <div class="flex justify-between items-end">
+                <div>
+                    <div class="flex items-center gap-3 mb-4">
+                        <div class="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center font-black text-white">AI</div>
+                        <span class="text-2xl font-black tracking-tighter text-white">INTERVIEW ANALYZER</span>
+                    </div>
+                    <h1 class="text-3xl font-bold text-white">Assessment Intelligence Report</h1>
+                    <p class="text-indigo-400 text-xs font-bold uppercase tracking-widest mt-2">Candidate Evaluation: <span id="pdf-role" class="text-white"></span></p>
+                </div>
+                <div class="text-right">
+                    <p class="text-slate-500 text-[10px] font-bold uppercase tracking-widest">Report Generated</p>
+                    <p id="pdf-date" class="text-slate-300 text-sm font-mono mt-1"></p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Header -->
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-12 gap-6 no-print">
+            <div class="flex items-center gap-6">
+                <a href="index.html" class="flex items-center gap-3 hover:opacity-80 transition-opacity">
+                    <div class="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center font-black text-white">AI</div>
+                    <span class="text-2xl font-black tracking-tighter text-white uppercase">Interview AI</span>
+                </a>
+                <div>
+                    <h1 class="text-4xl font-black tracking-tight text-white mb-2">Performance Intelligence</h1>
+                    <p class="text-slate-400 font-medium uppercase tracking-[0.2em] text-xs">Behavioral & Technical Multimodal Analysis</p>
+                </div>
+            </div>
+            <div class="flex gap-4">
+                <a href="admin.html" class="glass-card-dark px-6 py-3 rounded-2xl font-bold text-sm text-slate-300 glass-hover">Archive</a>
+                <button onclick="exportPDF()" class="glass-card-dark px-6 py-3 rounded-2xl font-bold text-sm text-white glass-hover border-white/20">Download PDF</button>
+                <button onclick="window.location.href='resume.html'" class="bg-indigo-600 hover:bg-indigo-500 text-white px-8 py-3 rounded-2xl font-bold text-sm transition-all shadow-lg shadow-indigo-500/20 active:scale-95">New Simulation</button>
+            </div>
+        </div>
+
+        <!-- Account Status (SaaS Premium) -->
+        <div id="saas-header" class="grid grid-cols-1 md:grid-cols-12 gap-6 mb-8 no-print animate-fade-in" style="animation-delay: 0.05s">
+            
+            <div class="md:col-span-4 glass-card-dark p-8 rounded-[2rem] border border-blue-500/20 relative overflow-hidden group">
+                <div class="absolute -right-4 -top-4 w-24 h-24 bg-blue-500/10 rounded-full blur-2xl group-hover:bg-blue-500/20 transition-all"></div>
+                <h4 class="text-slate-400 text-[10px] font-black uppercase tracking-widest mb-4">Account Affiliation</h4>
+                <div class="flex items-end gap-3">
+                    <span id="display-tier" class="text-4xl font-black text-white capitalize text-balance">Independent</span>
+                    <span id="tier-status-badge" class="text-blue-400 text-[10px] font-black mb-1 px-3 py-1 bg-blue-500/10 rounded-full border border-blue-500/20">FREE</span>
+                </div>
+                <p id="org-badge" class="hidden text-indigo-400 text-[10px] font-black uppercase tracking-widest mt-4">Linked to <span id="org-name" class="text-white">...</span></p>
+                <p id="billing-cycle" class="text-slate-500 text-[10px] font-black uppercase tracking-widest mt-4">Next billing cycle: <span id="renewal-date" class="text-slate-300">N/A</span></p>
+            </div>
+
+            <div class="md:col-span-8 glass-card-dark p-8 rounded-[2rem] border border-white/5 flex flex-col justify-between">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <h4 class="text-slate-400 text-[10px] font-black uppercase tracking-widest mb-1">AI Analysis Credits</h4>
+                        <p class="text-white text-3xl font-black"><span id="credits-remaining">0</span> <span class="text-slate-500 text-sm font-normal uppercase">/ <span id="credits-total">2</span> remaining</span></p>
+                    </div>
+                    <button onclick="window.location.href='index.html#pricing'" class="text-[10px] font-black uppercase tracking-widest bg-white/5 hover:bg-white/10 px-6 py-2 rounded-full border border-white/10 transition-all">Top Up</button>
+                </div>
+                
+                <div class="mt-6">
+                    <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+                        <div id="credit-progress" class="bg-gradient-to-r from-blue-500 to-indigo-500 h-full rounded-full transition-all duration-1000" style="width: 0%"></div>
+                    </div>
+                    <div class="flex justify-between mt-3 text-[10px] text-slate-500 font-black uppercase tracking-widest">
+                        <span id="credit-reset-text">Usage reset in 30 days</span>
+                        <span id="credit-percent-text">0% Available</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bento Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            
+            <!-- Technical Score (Large) -->
+            <div class="md:col-span-2 glass-card-dark p-10 rounded-[2.5rem] glass-hover relative overflow-hidden indigo-glow animate-fade-in">
+                <div class="flex justify-between items-start relative z-10">
+                    <div>
+                        <h3 class="text-slate-400 text-xs font-bold uppercase tracking-widest mb-4">Technical Accuracy</h3>
+                        <div class="flex items-baseline gap-4">
+                            <h1 class="text-7xl font-black text-white"><span id="techScoreValue">0</span><span class="text-2xl text-slate-500">/100</span></h1>
+                            <div id="techTrendContainer"></div>
+                        </div>
+                    </div>
+                </div>
+                <!-- Mini Tech Chart placeholder if needed -->
+                <div class="h-32 mt-8 opacity-40">
+                    <canvas id="miniTechChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Communication Score -->
+            <div class="glass-card-dark p-10 rounded-[2.5rem] glass-hover flex flex-col justify-between animate-fade-in" style="animation-delay: 0.1s">
+                <div>
+                    <h3 class="text-slate-400 text-xs font-bold uppercase tracking-widest mb-4">Communication</h3>
+                    <div class="flex items-baseline gap-4">
+                        <h2 class="text-5xl font-black text-white"><span id="commScoreValue">0</span>%</h2>
+                        <div id="commTrendContainer"></div>
+                    </div>
+                </div>
+                <div class="mt-8">
+                    <p class="text-slate-500 text-xs leading-relaxed">Fluency, structure, and professional vocabulary engagement.</p>
+                </div>
+            </div>
+
+            <!-- Filler Words -->
+            <div class="glass-card-dark p-10 rounded-[2.5rem] glass-hover animate-fade-in" style="animation-delay: 0.2s">
+                <h3 class="text-slate-400 text-xs font-bold uppercase tracking-widest mb-4">Linguistic Fluency</h3>
+                <h2 class="text-5xl font-black text-rose-500 mb-2"><span id="fillerCountValue">0</span></h2>
+                <p class="text-slate-500 text-xs font-bold">FILLER WORDS DETECTED</p>
+                <div id="visualMetrics" class="mt-8 text-[10px] text-indigo-400 font-mono space-y-1"></div>
+            </div>
+
+            <!-- Confidence -->
+            <div class="glass-card-dark p-10 rounded-[2.5rem] glass-hover animate-fade-in" style="animation-delay: 0.3s">
+                <h3 class="text-slate-400 text-xs font-bold uppercase tracking-widest mb-4">AI Perception</h3>
+                <h2 id="confLevel" class="text-4xl font-black text-indigo-400">Steady</h2>
+                <p class="text-slate-500 text-xs mt-4">Confidence detected through vocal tone and posture.</p>
+            </div>
+
+            <!-- Behavioral Insights (Wide) -->
+            <div class="md:col-span-2 md:row-span-2 glass-card-dark p-10 rounded-[2.5rem] glass-hover animate-fade-in flex flex-col" style="animation-delay: 0.4s; min-height: 250px;">
+                <h3 class="text-slate-400 text-xs font-bold uppercase tracking-widest mb-6">Behavioral Synthesis</h3>
+                <div id="behavioralSummary" class="text-lg text-slate-300 leading-relaxed font-medium overflow-y-auto pr-4"></div>
+            </div>
+
+            <!-- Expert Recommendations (AI Learning) -->
+            <div class="md:col-span-3 glass-card-dark p-10 rounded-[2.5rem] glass-hover animate-fade-in" style="animation-delay: 0.45s">
+                <h3 class="text-slate-400 text-xs font-bold uppercase tracking-widest mb-8">Expert Recommendations (AI Learning)</h3>
+                <div id="modelAnswersList" class="space-y-8"></div>
+            </div>
+        </div>
+
+        <div class="html2pdf__page-break"></div>
+
+        <!-- Lower Section -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <!-- Feedback -->
+            <div class="glass-card-dark p-10 rounded-[2.5rem] animate-fade-in" style="animation-delay: 0.5s">
+                <h3 class="text-slate-400 text-xs font-bold uppercase tracking-widest mb-6">Detailed AI Evaluation</h3>
+                <div id="feedbackText" class="text-slate-200 leading-relaxed italic mb-10"></div>
+                
+                <div id="emailSection" class="p-8 rounded-3xl bg-white/5 border border-white/10 no-print">
+                    <h4 class="text-white font-bold text-xs uppercase tracking-widest mb-4">Dispatch Intelligence Report</h4>
+                    <div class="flex gap-2">
+                        <input type="email" id="userEmail" placeholder="candidate@enterprise.com" class="flex-grow bg-transparent px-4 py-3 rounded-xl border border-white/10 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <button onclick="sendEmailReport()" class="bg-indigo-600 text-white px-6 py-3 rounded-xl font-bold text-sm hover:bg-indigo-500 transition shadow-lg shadow-indigo-500/20">Send</button>
+                    </div>
+                    <p id="emailStatus" class="mt-3 text-[10px] font-bold hidden"></p>
+                </div>
+            </div>
+
+            <!-- Skills Matrix -->
+            <div class="glass-card-dark p-10 rounded-[2.5rem] animate-fade-in" style="animation-delay: 0.6s">
+                <h3 class="text-slate-400 text-xs font-bold uppercase tracking-widest mb-8">Skill Vector Analysis</h3>
+                <div id="skillsMatrix" class="space-y-6"></div>
+            </div>
+        </div>
+
+        <!-- Historical Trend Graph -->
+        <div class="html2pdf__page-break"></div>
+        <div class="mt-8 glass-card-dark p-10 rounded-[2.5rem] animate-fade-in" style="animation-delay: 0.7s">
+            <h3 class="text-slate-400 text-xs font-bold uppercase tracking-widest mb-8">Growth Trajectory</h3>
+            <div class="h-[300px]">
+                <canvas id="progressChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Transcript Modal (Refined) -->
+    <div id="transcriptModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
+        <div class="glass-card-dark w-full max-w-2xl rounded-[2.5rem] shadow-2xl overflow-hidden">
+            <div class="p-8 border-b border-white/10 flex justify-between items-center">
+                <h3 class="font-bold text-lg text-white">Full Session Transcript</h3>
+                <button onclick="closeTranscript()" class="text-slate-400 hover:text-white transition-colors">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            <div id="modalBody" class="p-10 max-h-[60vh] overflow-y-auto text-slate-300 leading-relaxed font-mono text-sm whitespace-pre-wrap"></div>
+            <div class="p-8 border-t border-white/10 flex justify-end">
+                <button onclick="closeTranscript()" class="bg-white text-black px-8 py-3 rounded-xl font-bold hover:bg-slate-200 transition-all">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = window.location.origin === 'null' || window.location.protocol === 'file:' 
+            ? 'http://localhost:3000' 
+            : '';
+
+        function animateValue(id, start, end, duration) {
+            const obj = document.getElementById(id);
+            if (!obj) return;
+            let startTimestamp = null;
+            const step = (timestamp) => {
+                if (!startTimestamp) startTimestamp = timestamp;
+                const progress = Math.min((timestamp - startTimestamp) / duration, 1);
+                obj.innerHTML = Math.floor(progress * (end - start) + start);
+                if (progress < 1) {
+                    window.requestAnimationFrame(step);
+                }
+            };
+            window.requestAnimationFrame(step);
+        }
+
+        function renderTrendBadge(currentScore, previousScore, containerId) {
+            const container = document.getElementById(containerId);
+            if (previousScore === undefined || !container) return;
+
+            const diff = currentScore - previousScore;
+            if (diff === 0) return;
+            const isPositive = diff > 0;
+            const icon = isPositive ? '↑' : '↓';
+            const colorClass = isPositive ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-rose-500/10 text-rose-400 border-rose-500/20';
+
+            const badgeHTML = `
+                <div class="flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border ${colorClass} animate-fade-in shadow-lg">
+                    <span>${icon} ${Math.abs(diff)}%</span>
+                </div>
+            `;
+            container.innerHTML = badgeHTML;
+        }
+
+        async function sendEmailReport() {
+            const email = document.getElementById('userEmail').value;
+            const status = document.getElementById('emailStatus');
+            if (!email) return alert("Please enter an email");
+
+            try {
+                const res = await fetch(`${API_BASE}/api/send-report`, {
+                    method: 'POST',
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${authToken}`
+                    },
+                    body: JSON.stringify({ email, results: window.lastResult })
+                });
+                if (res.ok) {
+                    status.innerText = "INTELLIGENCE REPORT DISPATCHED";
+                    status.className = "mt-3 text-[10px] font-black text-emerald-400 tracking-widest";
+                } else { throw new Error("Failed"); }
+            } catch (e) {
+                status.innerText = "DISPATCH FAILED";
+                status.className = "mt-3 text-[10px] font-black text-rose-400 tracking-widest";
+            }
+            status.classList.remove('hidden');
+        }
+
+        function exportPDF() {
+            const header = document.getElementById('pdf-header');
+            const roleEl = document.getElementById('pdf-role');
+            const dateEl = document.getElementById('pdf-date');
+            const results = window.lastResult;
+            
+            // Populate PDF specific fields
+            const displayRole = results.role_target || results.role || "General Candidate";
+            roleEl.innerText = displayRole;
+            dateEl.innerText = new Date().toLocaleDateString('en-US', { 
+                year: 'numeric', month: 'long', day: 'numeric' 
+            });
+
+            // Temporarily show header and force dark mode colors for PDF
+            header.classList.remove('hidden');
+            const content = document.getElementById('dashboard-content');
+            const originalBg = content.style.backgroundColor;
+            content.style.backgroundColor = '#0f172a'; // Deep Slate PRO background
+            
+            const opt = {
+                margin: 0.5,
+                filename: `Interview_Report_${displayRole.replace(/\s+/g, '_')}.pdf`,
+                image: { type: 'jpeg', quality: 0.98 },
+                html2canvas: { 
+                    scale: 2, 
+                    backgroundColor: '#0f172a',
+                    useCORS: true,
+                    letterRendering: true
+                },
+                jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' },
+                pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+            };
+            
+            // FORCE DOWNLOAD via Save
+            html2pdf().set(opt).from(content).save().then(() => {
+                header.classList.add('hidden');
+                content.style.backgroundColor = originalBg;
+            });
+        }
+
+        window.onload = async () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            const sessionId = urlParams.get('session_id');
+            
+            let results = [];
+            let userTrends = [];
+            let communityAvg = { tech: 70, comm: 70 };
+
+            // 1. Fetch User Profile & Credits
+            try {
+                const targetId = viewUserId || authUser.id;
+                const profileRes = await fetch(`${API_BASE}/api/user/profile?user_id=${targetId}`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                const profile = await profileRes.json();
+                
+                if (isReadOnly) {
+                    document.getElementById('userName').innerText = `Viewing: ${profile.name}`;
+                    // Hide sensitive/actionable items in read-only
+                    const actions = document.querySelectorAll('button, a[href="simulator.html"]');
+                    actions.forEach(a => { if(!a.onclick?.toString().includes('exportPDF')) a.style.display = 'none'; });
+                }
+
+                document.getElementById('display-tier').innerText = profile.subscription_tier.replace('_', ' ');
+                document.getElementById('credits-remaining').innerText = profile.credits_remaining;
+                
+                if (profile.org_id) {
+                    document.getElementById('org-badge').classList.remove('hidden');
+                    document.getElementById('org-name').innerText = profile.org_name || 'Organization';
+                    document.getElementById('billing-cycle').classList.add('hidden');
+                    document.getElementById('tier-status-badge').innerText = 'MANAGED';
+                    // Hide Top Up button for students
+                    const topUpBtn = document.querySelector('button[onclick*="pricing"]');
+                    if (topUpBtn) topUpBtn.style.display = 'none';
+                }
+
+                const maxCredits = profile.subscription_tier === 'pro' ? 50 : (profile.subscription_tier === 'enterprise_student' ? 10 : 2);
+                document.getElementById('credits-total').innerText = profile.subscription_tier === 'enterprise' ? '∞' : maxCredits;
+                
+                if (profile.subscription_tier === 'enterprise') {
+                    document.getElementById('credits-remaining').innerText = 'Unlimited';
+                    document.getElementById('credit-progress').style.width = '100%';
+                    document.getElementById('credit-percent-text').innerText = 'Unlimited Available';
+                    document.getElementById('display-tier').className = 'text-4xl font-black text-purple-400 capitalize';
+                    document.getElementById('tier-status-badge').className = 'text-purple-400 text-[10px] font-black mb-1 px-3 py-1 bg-purple-500/10 rounded-full border border-purple-500/20';
+                } else {
+                    const percent = Math.round((profile.credits_remaining / maxCredits) * 100);
+                    document.getElementById('credit-progress').style.width = `${percent}%`;
+                    document.getElementById('credit-percent-text').innerText = `${percent}% Available`;
+                }
+
+                // Set renewal date calculation
+                const createdDate = new Date(profile.created_at);
+                const nextBilling = new Date(createdDate.getTime() + (30 * 24 * 60 * 60 * 1000));
+                document.getElementById('renewal-date').innerText = nextBilling.toLocaleDateString('en-US', { 
+                    month: 'long', day: 'numeric', year: 'numeric' 
+                });
+
+            } catch (e) {
+                console.error("Profile fetch failed:", e);
+            }
+
+            try {
+                const targetId = viewUserId || authUser.id;
+                const trendRes = await fetch(`${API_BASE}/api/user/trends?user_id=${targetId}`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                const trendData = await trendRes.json();
+                userTrends = trendData.user_trends || [];
+                communityAvg = trendData.community_avg || { tech: 70, comm: 70 };
+            } catch(e) {}
+
+            if (sessionId) {
+                try {
+                    const res = await fetch(`${API_BASE}/api/sessions/${sessionId}`, {
+                        headers: { 'Authorization': `Bearer ${authToken}` }
+                    });
+                    results = [await res.json()];
+                } catch (err) {}
+            } else {
+                if (!isReadOnly) {
+                    results = JSON.parse(localStorage.getItem('interview_results') || "[]");
+                }
+                
+                if (results.length === 0) {
+                    try {
+                        const targetId = viewUserId || authUser.id;
+                        const res = await fetch(`${API_BASE}/api/user/sessions?user_id=${targetId}`, {
+                            headers: { 'Authorization': `Bearer ${authToken}` }
+                        });
+                        const data = await res.json();
+                        if (data.length > 0) results = [data[0]];
+                    } catch (err) {}
+                }
+            }
+            
+            if (results.length === 0) {
+                document.body.innerHTML = `
+                    <div class="h-screen flex flex-col items-center justify-center text-white gap-6">
+                        <p class="text-xl font-bold">No interview sessions found.</p>
+                        <button onclick="window.location.href='resume.html'" class="bg-indigo-600 hover:bg-indigo-500 text-white px-8 py-3 rounded-2xl font-bold text-sm transition-all shadow-lg shadow-indigo-500/20 active:scale-95">
+                            Start Your First Interview
+                        </button>
+                    </div>`;
+                return;
+            }
+
+            const lastResult = results[0];
+            window.lastResult = lastResult;
+
+            // Animate Scores
+            animateValue("techScoreValue", 0, lastResult.technical_score || 0, 1500);
+            animateValue("commScoreValue", 0, lastResult.communication_score || 0, 1500);
+            animateValue("fillerCountValue", 0, lastResult.filler_count || 0, 1500);
+
+            // Expert Recommendations
+            const modelAnswers = typeof lastResult.model_answers === 'string' ? JSON.parse(lastResult.model_answers) : (lastResult.model_answers || []);
+            document.getElementById('modelAnswersList').innerHTML = modelAnswers.map((m, i) => `
+                <div class="space-y-3 p-8 rounded-[2rem] bg-white/5 border border-white/10 glass-hover">
+                    <div class="flex items-start gap-5">
+                        <div class="w-10 h-10 rounded-full bg-indigo-600/20 text-indigo-400 flex items-center justify-center font-black text-xs flex-shrink-0">${i+1}</div>
+                        <div class="w-full">
+                            <span class="recommendation-question uppercase text-[10px] tracking-widest">Question ${i+1}</span>
+                            <p class="text-white font-bold text-lg leading-relaxed mb-4">${m.question}</p>
+                            <div class="ideal-response-box">
+                                <p class="text-[10px] font-black text-sky-400 uppercase tracking-widest mb-2">Ideal Response</p>
+                                <p class="text-slate-300 text-sm leading-relaxed italic">${m.ideal_answer}</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `).join('') || '<p class="text-slate-500 text-xs italic">Learning data will be generated in the next session.</p>';
+
+            // Trends
+            if (userTrends.length > 1) {
+                const prev = userTrends[userTrends.length - 2];
+                renderTrendBadge(lastResult.technical_score, prev.technical_score, "techTrendContainer");
+                renderTrendBadge(lastResult.communication_score, prev.communication_score, "commTrendContainer");
+            }
+
+            document.getElementById('confLevel').innerText = lastResult.overall_confidence || "Steady";
+            document.getElementById('visualMetrics').innerHTML = `
+                <div>EYE CONTACT: ${lastResult.eye_contact_percent || 0}%</div>
+                <div>SENTIMENT: ${lastResult.smile_percent || 0}%</div>
+                <div>POSTURE: ${lastResult.primary_pose || 'Stable'}</div>
+            `;
+
+            document.getElementById('behavioralSummary').innerText = lastResult.feedback;
+            document.getElementById('feedbackText').innerText = "Full intelligence analysis complete. Performance vectors indicate " + (lastResult.technical_score > 80 ? "high enterprise readiness." : "growth opportunities in technical depth.");
+
+            // Skills Matrix
+            const skillsRaw = typeof lastResult.skills_json === 'string' ? JSON.parse(lastResult.skills_json) : (lastResult.skills_json || [0,0,0,0,0]);
+            const skills = skillsRaw.map(s => parseInt(s) || 0);
+            const labels = ["System Design", "Problem Solving", "Clarity", "Confidence", "Relevance"];
+            const colors = ["indigo", "blue", "cyan", "emerald", "violet"];
+            
+            document.getElementById('skillsMatrix').innerHTML = labels.map((l, i) => `
+                <div class="space-y-2">
+                    <div class="flex justify-between text-[10px] font-black uppercase tracking-widest">
+                        <span class="text-slate-200">${l}</span>
+                        <span class="text-white">${skills[i]}%</span>
+                    </div>
+                    <div class="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
+                        <div class="h-full bg-${colors[i]}-500 shadow-[0_0_10px_rgba(99,102,241,0.5)] transition-all duration-1000" style="width: ${skills[i]}%"></div>
+                    </div>
+                </div>
+            `).join('');
+
+            // Progress Chart
+            new Chart(document.getElementById('progressChart'), {
+                type: 'line',
+                data: {
+                    labels: userTrends.map((_, i) => `S-${i+1}`),
+                    datasets: [
+                        {
+                            label: 'Your Technical Accuracy',
+                            data: userTrends.map(h => h.technical_score),
+                            borderColor: '#6366f1',
+                            backgroundColor: 'rgba(99, 102, 241, 0.1)',
+                            fill: true,
+                            tension: 0.4
+                        },
+                        {
+                            label: 'Community Average',
+                            data: userTrends.map(() => communityAvg.tech),
+                            borderColor: '#94a3b8',
+                            borderDash: [5, 5],
+                            pointRadius: 0,
+                            fill: false,
+                            tension: 0
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { 
+                        legend: { 
+                            display: true,
+                            labels: { color: '#94a3b8', boxWidth: 10, font: { size: 10, weight: 'bold' } }
+                        } 
+                    },
+                    scales: {
+                        y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#64748b' } },
+                        x: { grid: { display: false }, ticks: { color: '#64748b' } }
+                    }
+                }
+            });
+        };
+    </script>
+</body>
+</html>

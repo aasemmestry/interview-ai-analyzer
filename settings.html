@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Interview AI | Vertical Settings</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background: #020617; color: #f8fafc; }
+        .glass-card-dark {
+            background: rgba(15, 23, 42, 0.6);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .vertical-btn {
+            @apply p-4 rounded-xl border border-white/10 text-slate-300 transition-all hover:bg-white/5;
+        }
+        .vertical-btn.active {
+            @apply border-blue-500 bg-blue-500/10 text-blue-400;
+        }
+    </style>
+</head>
+<body class="min-h-screen p-6 md:p-12">
+    <div class="max-w-4xl mx-auto">
+        <header class="flex justify-between items-center mb-12">
+            <div>
+                <h1 class="text-4xl font-black tracking-tight text-white mb-2">Global Settings</h1>
+                <p class="text-slate-400 font-medium uppercase tracking-[0.2em] text-xs">SaaS Vertical Control</p>
+            </div>
+            <a href="admin.html" class="text-slate-500 hover:text-white transition-colors uppercase text-[10px] font-black tracking-widest bg-white/5 px-6 py-3 rounded-xl border border-white/5">Back to Command Center</a>
+        </header>
+
+        <div class="glass-card-dark p-8 rounded-3xl border border-white/10 mb-6">
+            <h3 class="text-xl font-semibold text-white mb-6">Vertical Intelligence Settings</h3>
+            
+            <div class="space-y-6">
+                <div class="flex items-center justify-between p-4 bg-slate-900/50 rounded-xl border border-white/5">
+                    <div>
+                        <p class="text-white font-medium">AI Dynamic Questioning</p>
+                        <p class="text-slate-400 text-sm">Allow Gemini 2.5 to generate real-time questions for any vertical.</p>
+                    </div>
+                    <label class="relative inline-flex items-center cursor-pointer">
+                        <input type="checkbox" id="ai-mode-toggle" class="sr-only peer" onchange="toggleAiMode(this.checked)">
+                        <div class="w-11 h-6 bg-slate-700 peer-focus:ring-4 peer-focus:ring-blue-800 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+                    </label>
+                </div>
+
+                <div id="vertical-grid" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <button class="vertical-btn active" onclick="toggleVertical('Engineering', this)">⚙️ Engineering</button>
+                    <button class="vertical-btn" onclick="toggleVertical('Healthcare', this)">🏥 Healthcare</button>
+                    <button class="vertical-btn" onclick="toggleVertical('Management', this)">💼 Management</button>
+                    <button class="vertical-btn" onclick="toggleVertical('Teaching', this)">🎓 Teaching</button>
+                    <button class="vertical-btn" onclick="toggleVertical('Accounting', this)">📊 Accounting</button>
+                    <button class="vertical-btn" onclick="toggleVertical('SEO/Digital', this)">🌐 SEO & Digital</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = window.location.origin === 'null' || window.location.protocol === 'file:' ? 'http://localhost:3000' : '';
+        const auth_token = localStorage.getItem('auth_token');
+
+        // Check Admin Auth
+        const auth = JSON.parse(localStorage.getItem('auth_user') || '{}');
+        if (auth.subscription_tier !== 'enterprise') {
+            alert("Admin Access Required");
+            window.location.href = 'login.html';
+        }
+
+        async function fetchSettings() {
+            try {
+                const res = await fetch(`${API_BASE}/api/admin/settings`, {
+                    headers: { 'Authorization': `Bearer ${auth_token}` }
+                });
+                const settings = await res.json();
+                document.getElementById('ai-mode-toggle').checked = settings.question_mode === 'ai';
+                
+                if (settings.active_vertical) {
+                    const btns = document.querySelectorAll('.vertical-btn');
+                    btns.forEach(b => {
+                        if (b.innerText.includes(settings.active_vertical)) {
+                            b.classList.add('active');
+                        } else {
+                            b.classList.remove('active');
+                        }
+                    });
+                }
+            } catch (e) {}
+        }
+
+        async function toggleAiMode(enabled) {
+            const mode = enabled ? 'ai' : 'curated';
+            try {
+                await fetch(`${API_BASE}/api/admin/settings`, {
+                    method: 'POST',
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${auth_token}`
+                    },
+                    body: JSON.stringify({ key: 'question_mode', value: mode })
+                });
+            } catch (e) {}
+        }
+
+        async function toggleVertical(vertical, btn) {
+            // UI Update
+            document.querySelectorAll('.vertical-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+
+            try {
+                await fetch(`${API_BASE}/api/admin/settings`, {
+                    method: 'POST',
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${auth_token}`
+                    },
+                    body: JSON.stringify({ key: 'active_vertical', value: vertical })
+                });
+            } catch (e) {}
+        }
+
+        window.onload = fetchSettings;
+    </script>
+</body>
+</html>

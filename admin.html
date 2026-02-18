@@ -3,205 +3,684 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SaaS Admin | Recruitment OS</title>
+    <title>Interview AI | Admin Hub</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background: #020617; color: #f8fafc; }
+        .glass-card {
+            background: rgba(15, 23, 42, 0.6);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .glass-hover:hover {
+            background: rgba(30, 41, 59, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+    </style>
 </head>
-<body class="bg-gray-100 min-h-screen p-10">
+<body class="min-h-screen p-6 md:p-12">
+    <script>
+        // Auth Check & RBAC
+        const authUser = JSON.parse(localStorage.getItem('auth_user'));
+        if (!authUser) window.location.href = 'login.html';
+        if (authUser.role !== 'super_admin' && authUser.role !== 'org_admin' && authUser.subscription_tier !== 'enterprise') {
+            alert("Enterprise Access Required. Please upgrade your subscription.");
+            window.location.href = 'dashboard.html';
+        }
+    </script>
 
     <div class="max-w-7xl mx-auto">
-        <div class="flex justify-between items-center mb-10">
-            <div>
-                <h1 class="text-3xl font-bold text-slate-800">Recruitment Command Center</h1>
-                <p class="text-slate-500">Manage Jobs & Track Candidates</p>
+        <!-- Header -->
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-12 gap-6">
+            <div class="flex items-center gap-6">
+                <a href="index.html" class="flex items-center gap-3 hover:opacity-80 transition-opacity">
+                    <div class="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center font-black text-white">AI</div>
+                    <span class="text-2xl font-black tracking-tighter text-white uppercase">Interview AI</span>
+                </a>
+                <div>
+                    <h1 class="text-4xl font-black tracking-tight text-white mb-2">Command Center</h1>
+                    <p id="orgTitle" class="text-slate-400 font-medium uppercase tracking-[0.2em] text-xs">Manage Intelligence & Session History</p>
+                </div>
             </div>
-            <a href="index.html" class="bg-white border border-gray-300 text-gray-700 px-5 py-2 rounded-lg hover:bg-gray-50 transition">
-                <i class="fa-solid fa-play mr-2"></i> Launch Interviewer
-            </a>
-        </div>
-
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-12">
-            <div class="lg:col-span-1">
-                <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
-                    <h2 class="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
-                        <i class="fa-solid fa-plus-circle text-blue-600"></i> Create Role
-                    </h2>
-                    <div class="space-y-3">
-                        <input type="text" id="job-title" class="w-full p-3 border rounded-lg text-sm" placeholder="Job Title (e.g. React Dev)">
-                        <textarea id="tech-reqs" rows="3" class="w-full p-3 border rounded-lg text-sm" placeholder="Tech Requirements..."></textarea>
-                        <textarea id="soft-reqs" rows="2" class="w-full p-3 border rounded-lg text-sm" placeholder="Soft Skills..."></textarea>
-                        <button type="button" onclick="createJob()" class="w-full bg-slate-900 text-white font-bold py-2 rounded-lg text-sm hover:bg-slate-800">Save Profile</button>
+            <div class="flex gap-4">
+                <button onclick="logout()" class="glass-card rounded-2xl px-6 py-3 text-[10px] font-black text-rose-400 hover:text-white transition-all border border-rose-500/20 flex items-center gap-2">
+                    <i class="fa-solid fa-right-from-bracket"></i> LOGOUT
+                </button>
+                <div id="questionModeControl" class="flex items-center glass-card rounded-2xl px-4 py-2 gap-3 border border-white/5">
+                    <span class="text-[10px] font-black text-slate-500 uppercase tracking-widest">Question Mode</span>
+                    <div class="flex bg-slate-900 rounded-xl p-1 border border-white/5">
+                        <button id="modeCurated" onclick="setMode('curated')" class="px-4 py-1.5 rounded-lg text-[10px] font-black transition-all">CURATED</button>
+                        <button id="modeAI" onclick="setMode('ai')" class="px-4 py-1.5 rounded-lg text-[10px] font-black transition-all">AI DYNAMIC</button>
                     </div>
                 </div>
-            </div>
-
-            <div class="lg:col-span-2">
-                <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200 h-full">
-                    <h2 class="text-lg font-bold text-slate-800 mb-4">Active Job Profiles</h2>
-                    <div id="job-list" class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        </div>
-                </div>
+                <button onclick="showCreateBatch()" class="glass-card rounded-2xl px-6 py-3 text-[10px] font-black text-indigo-400 hover:text-white transition-all border border-indigo-500/20 flex items-center gap-2">
+                    <i class="fa-solid fa-plus"></i> CREATE BATCH
+                </button>
+                <a href="simulator.html" class="bg-indigo-600 text-white px-8 py-3 rounded-2xl font-bold text-sm hover:bg-indigo-500 transition-all shadow-lg shadow-indigo-500/20 active:scale-95">
+                    New Simulation
+                </a>
             </div>
         </div>
 
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-            <div class="p-6 border-b border-gray-100 flex justify-between items-center">
-                <div class="flex items-center gap-4">
-                    <h2 class="text-xl font-bold text-slate-800 flex items-center gap-2">
-                        <i class="fa-solid fa-users text-blue-600"></i> Candidate Pipeline
-                    </h2>
-                    <button id="compare-btn" onclick="goToComparison()" class="hidden bg-indigo-600 text-white px-4 py-1.5 rounded-lg text-xs font-bold hover:bg-indigo-700 transition animate-pulse">
-                        <i class="fa-solid fa-layer-group mr-2"></i> Compare Selected (2)
-                    </button>
-                </div>
-                <button onclick="fetchCandidates()" class="text-blue-600 text-sm hover:underline"><i class="fa-solid fa-sync mr-1"></i> Refresh</button>
+        <!-- Org Stats Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
+            <div class="glass-card p-8 rounded-[2rem] border-l-4 border-indigo-500">
+                <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Total Students</p>
+                <h2 id="totalStudents" class="text-4xl font-black text-white">0</h2>
             </div>
-            
+            <div class="glass-card p-8 rounded-[2rem] border-l-4 border-emerald-500">
+                <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Active Batches</p>
+                <h2 id="activeBatches" class="text-4xl font-black text-white">0</h2>
+            </div>
+            <div class="glass-card p-8 rounded-[2rem] border-l-4 border-blue-500">
+                <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Avg Technical Score</p>
+                <h2 id="avgBatchScore" class="text-4xl font-black text-white">0%</h2>
+            </div>
+        </div>
+
+        <!-- Student Leaderboard -->
+        <div class="glass-card rounded-[2.5rem] overflow-hidden mb-12">
+            <div class="p-10 border-b border-white/5">
+                <h2 class="text-xl font-black text-white uppercase tracking-tight">Student Leaderboard</h2>
+            </div>
             <div class="overflow-x-auto">
-                <table class="w-full text-left text-sm text-gray-600">
-                    <thead class="bg-gray-50 text-xs uppercase font-semibold text-gray-500">
+                <table class="w-full text-left text-sm text-slate-400">
+                    <thead class="bg-slate-900/50 text-[10px] uppercase font-black tracking-widest text-slate-500">
                         <tr>
-                            <th class="px-6 py-4 w-10">
-                                <i class="fa-solid fa-check-double"></i>
-                            </th>
-                            <th class="px-6 py-4">Candidate</th>
-                            <th class="px-6 py-4">Applied For</th>
-                            <th class="px-6 py-4">Date</th>
-                            <th class="px-6 py-4">Status</th>
-                            <th class="px-6 py-4">AI Score</th>
-                            <th class="px-6 py-4 text-right">Actions</th>
+                            <th class="px-10 py-6">Student</th>
+                            <th class="px-10 py-6">Batch</th>
+                            <th class="px-10 py-6">Avg Technical</th>
+                            <th class="px-10 py-6">Sessions</th>
+                            <th class="px-10 py-6">Last Active</th>
+                            <th class="px-10 py-6 text-right">Action</th>
                         </tr>
                     </thead>
-                    <tbody id="candidate-list" class="divide-y divide-gray-100">
-                        <tr><td colspan="7" class="px-6 py-8 text-center text-gray-400">Loading pipeline...</td></tr>
+                    <tbody id="student-list" class="divide-y divide-white/5">
+                        <!-- Populated by JS -->
                     </tbody>
                 </table>
             </div>
         </div>
 
+        <!-- Bento Grid Analytics -->
+        <div id="analyticsGrid" class="grid grid-cols-1 md:grid-cols-3 gap-8 mb-12">
+            <!-- Vertical Performance -->
+            <div class="md:col-span-2 glass-card rounded-[2.5rem] p-10">
+                <h2 class="text-xl font-black text-white mb-6 uppercase tracking-tight">Vertical Performance</h2>
+                <div id="verticalStats" class="space-y-4">
+                    <!-- Populated by JS -->
+                </div>
+            </div>
+            <!-- Top Performers -->
+            <div class="glass-card rounded-[2.5rem] p-10">
+                <h2 class="text-xl font-black text-white mb-6 uppercase tracking-tight">Rising Stars</h2>
+                <div id="topPerformers" class="space-y-6">
+                    <!-- Populated by JS -->
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- Question Manager -->
+            <div id="questionBankSection" class="lg:col-span-1 flex flex-col gap-6">
+                <div class="glass-card rounded-[2.5rem] p-10">
+                    <h2 class="text-xl font-black text-white mb-6 uppercase tracking-tight">Question Bank</h2>
+                    <form id="addQuestionForm" class="space-y-6">
+                        <input type="hidden" id="qId">
+                        <div>
+                            <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-3">Target Role</label>
+                            <input type="text" id="qRole" placeholder="e.g. Software Engineer" class="w-full bg-slate-900/50 px-5 py-4 rounded-2xl border border-white/5 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-sm text-white" required>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-3">Vertical</label>
+                            <select id="qVertical" class="w-full bg-slate-900/50 px-5 py-4 rounded-2xl border border-white/5 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-sm text-white appearance-none">
+                                <option value="Engineering">Engineering</option>
+                                <option value="Management">Management</option>
+                                <option value="Teaching">Teaching</option>
+                                <option value="Accounts">Accounts</option>
+                                <option value="Healthcare">Healthcare</option>
+                                <option value="General" selected>General</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-3">Difficulty Level</label>
+                            <select id="qDiff" class="w-full bg-slate-900/50 px-5 py-4 rounded-2xl border border-white/5 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-sm text-white appearance-none">
+                                <option value="Entry">Entry</option>
+                                <option value="Mid">Mid</option>
+                                <option value="Senior" selected>Senior</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-3">Question Prompt</label>
+                            <textarea id="qText" rows="3" placeholder="Describe the question details..." class="w-full bg-slate-900/50 px-5 py-4 rounded-2xl border border-white/5 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-sm text-white" required></textarea>
+                        </div>
+                        <div class="flex gap-3 pt-2">
+                            <button type="submit" class="flex-grow bg-white text-black px-6 py-4 rounded-2xl font-black text-xs hover:bg-slate-200 transition-all active:scale-95 uppercase tracking-widest">Save Question</button>
+                            <button type="button" onclick="suggestQuestions()" class="bg-indigo-600/10 text-indigo-400 px-6 py-4 rounded-2xl font-black text-xs hover:bg-indigo-600/20 transition-all border border-indigo-500/20 uppercase tracking-widest">AI Suggest</button>
+                        </div>
+                    </form>
+                    <div id="qStatus" class="mt-6 text-[10px] font-black uppercase hidden tracking-widest"></div>
+                </div>
+            </div>
+
+            <!-- Main Lists -->
+            <div id="mainListsSection" class="lg:col-span-2 flex flex-col gap-8">
+                <!-- Session History -->
+                <div id="sessionArchiveSection" class="glass-card rounded-[2.5rem] overflow-hidden">
+                    <div class="p-10 border-b border-white/5 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+                        <h2 class="text-xl font-black text-white uppercase tracking-tight">Session Archive</h2>
+                        <div class="flex flex-wrap gap-4 w-full md:w-auto">
+                            <input type="text" id="sessionSearch" placeholder="Search Role..." oninput="debounceSearch('session')" class="bg-slate-900/50 px-4 py-2 rounded-xl border border-white/5 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-xs text-white">
+                            <select id="sessionVerticalFilter" onchange="resetAndFetch('session')" class="bg-slate-900/50 px-4 py-2 rounded-xl border border-white/5 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-xs text-white appearance-none">
+                                <option value="All">All Verticals</option>
+                                <option value="Engineering">Engineering</option>
+                                <option value="Management">Management</option>
+                                <option value="Teaching">Teaching</option>
+                                <option value="Accounts">Accounts</option>
+                                <option value="Healthcare">Healthcare</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-sm text-slate-400">
+                            <thead class="bg-slate-900/50 text-[10px] uppercase font-black tracking-widest text-slate-500">
+                                <tr>
+                                    <th class="px-10 py-6">Date</th>
+                                    <th class="px-10 py-6">Role</th>
+                                    <th class="px-10 py-6">Technical</th>
+                                    <th class="px-10 py-6">Communication</th>
+                                    <th class="px-10 py-6 text-right">View</th>
+                                </tr>
+                            </thead>
+                            <tbody id="session-list" class="divide-y divide-white/5">
+                                <tr><td colspan="5" class="px-10 py-12 text-center italic text-slate-600">Loading Intelligence Logs...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="p-6 border-t border-white/5 flex justify-between items-center bg-slate-900/20">
+                        <span id="sessionPaginationInfo" class="text-[10px] font-black text-slate-500 uppercase tracking-widest">Page 1 of 1</span>
+                        <div class="flex gap-2">
+                            <button id="sessionPrevPage" onclick="changePage('session', -1)" class="p-2 rounded-lg bg-white/5 text-slate-400 hover:text-white disabled:opacity-30" disabled><i class="fa-solid fa-chevron-left"></i></button>
+                            <button id="sessionNextPage" onclick="changePage('session', 1)" class="p-2 rounded-lg bg-white/5 text-slate-400 hover:text-white disabled:opacity-30" disabled><i class="fa-solid fa-chevron-right"></i></button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Existing Questions Table -->
+                <div id="activeBankSection" class="glass-card rounded-[2.5rem] overflow-hidden">
+                    <div class="p-10 border-b border-white/5 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+                        <h2 class="text-xl font-black text-white uppercase tracking-tight">Active Bank</h2>
+                        <div class="flex flex-wrap gap-4 w-full md:w-auto">
+                            <input type="text" id="qSearch" placeholder="Search Q/Role..." oninput="debounceSearch('q')" class="bg-slate-900/50 px-4 py-2 rounded-xl border border-white/5 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-xs text-white">
+                            <select id="qVerticalFilter" onchange="resetAndFetch('q')" class="bg-slate-900/50 px-4 py-2 rounded-xl border border-white/5 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-xs text-white appearance-none">
+                                <option value="All">All Verticals</option>
+                                <option value="Engineering">Engineering</option>
+                                <option value="Management">Management</option>
+                                <option value="Teaching">Teaching</option>
+                                <option value="Accounts">Accounts</option>
+                                <option value="Healthcare">Healthcare</option>
+                            </select>
+                            <select id="qDiffFilter" onchange="resetAndFetch('q')" class="bg-slate-900/50 px-4 py-2 rounded-xl border border-white/5 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-xs text-white appearance-none">
+                                <option value="All">All Levels</option>
+                                <option value="Entry">Entry</option>
+                                <option value="Mid">Mid</option>
+                                <option value="Senior">Senior</option>
+                                <option value="Executive">Executive</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs text-slate-400">
+                            <thead class="bg-slate-900/50 text-[10px] uppercase font-black tracking-widest text-slate-500">
+                                <tr>
+                                    <th class="px-10 py-6">Role</th>
+                                    <th class="px-10 py-6">Difficulty</th>
+                                    <th class="px-10 py-6">Question</th>
+                                    <th class="px-10 py-6 text-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="q-list" class="divide-y divide-white/5">
+                                <!-- Populated by JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="p-6 border-t border-white/5 flex justify-between items-center bg-slate-900/20">
+                        <span id="qPaginationInfo" class="text-[10px] font-black text-slate-500 uppercase tracking-widest">Page 1 of 1</span>
+                        <div class="flex gap-2">
+                            <button id="qPrevPage" onclick="changePage('q', -1)" class="p-2 rounded-lg bg-white/5 text-slate-400 hover:text-white disabled:opacity-30" disabled><i class="fa-solid fa-chevron-left"></i></button>
+                            <button id="qNextPage" onclick="changePage('q', 1)" class="p-2 rounded-lg bg-white/5 text-slate-400 hover:text-white disabled:opacity-30" disabled><i class="fa-solid fa-chevron-right"></i></button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Suggestion Modal (Refined) -->
+    <div id="suggestModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-xl z-50 flex items-center justify-center p-6">
+        <div class="glass-card w-full max-w-2xl rounded-[3rem] shadow-2xl overflow-hidden border border-white/10">
+            <div class="p-10 border-b border-white/10 flex justify-between items-center">
+                <h3 class="font-black text-xl text-white uppercase tracking-tight">AI Generated Options</h3>
+                <button onclick="closeSuggest()" class="text-slate-500 hover:text-white transition-colors">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+            <div id="suggestList" class="p-10 space-y-4 max-h-[60vh] overflow-y-auto"></div>
+            <div class="p-10 bg-slate-900/50 border-t border-white/10 flex justify-end">
+                <button onclick="closeSuggest()" class="text-slate-500 font-black text-[10px] uppercase tracking-widest px-8 py-3 rounded-xl hover:bg-white/5">Close</button>
+            </div>
+        </div>
     </div>
 
     <script>
-        const API_URL = 'http://localhost:3000/api';
+        function logout() {
+            localStorage.removeItem('auth_token');
+            localStorage.removeItem('auth_user');
+            window.location.href = 'index.html';
+        }
 
-        window.onload = function() {
-            fetchJobs();
-            fetchCandidates();
+        const API_BASE = window.location.origin === 'null' || window.location.protocol === 'file:' 
+            ? 'http://localhost:3000' 
+            : '';
+        const auth_token = localStorage.getItem('auth_token');
+
+        // State Management
+        const state = {
+            session: { page: 1, limit: 10, search: '', vertical: 'All' },
+            q: { page: 1, limit: 10, search: '', vertical: 'All', difficulty: 'All' }
         };
 
-        // --- JOB LOGIC ---
-        async function fetchJobs() {
-            const res = await fetch(`${API_URL}/jobs`);
-            const jobs = await res.json();
-            const container = document.getElementById('job-list');
-            container.innerHTML = jobs.map(job => `
-                <div class="border p-3 rounded-lg bg-gray-50 flex justify-between items-center">
-                    <div>
-                        <div class="font-bold text-slate-800">${job.title}</div>
-                        <div class="text-xs text-gray-500 truncate max-w-[200px]">${job.technical_requirements}</div>
-                    </div>
-                    <button onclick="deleteJob(${job.id})" class="text-red-400 hover:text-red-600"><i class="fa-solid fa-trash"></i></button>
-                </div>
-            `).join('');
+        let searchTimeout;
+
+        window.onload = () => {
+            if (authUser.role === 'org_admin') {
+                // Hide global settings for Org Admins
+                document.getElementById('questionModeControl').style.display = 'none';
+                document.getElementById('questionBankSection').style.display = 'none';
+                document.getElementById('activeBankSection').style.display = 'none';
+                document.getElementById('sessionArchiveSection').style.display = 'none';
+                document.getElementById('mainListsSection').className = "lg:col-span-3 flex flex-col gap-8"; // Expand list if others hidden
+                
+                fetchOrgStats();
+                fetchStudents();
+            } else if (authUser.role === 'super_admin') {
+                fetchOrgStats();
+                fetchStudents();
+                fetchStats();
+                fetchSessions();
+                fetchQuestions();
+                fetchSettings();
+            } else {
+                // Regular admin (legacy support)
+                fetchStats();
+                fetchSessions();
+                fetchQuestions();
+                fetchSettings();
+            }
+            initQuestionForm();
+            initBatchForm();
+        };
+
+        async function fetchOrgStats() {
+            try {
+                const res = await fetch(`${API_BASE}/api/org/stats`, {
+                    headers: { 'Authorization': `Bearer ${auth_token}` }
+                });
+                const stats = await res.json();
+                document.getElementById('totalStudents').innerText = stats.total_students || 0;
+                document.getElementById('activeBatches').innerText = stats.active_batches || 0;
+                document.getElementById('avgBatchScore').innerText = `${Math.round(stats.avg_batch_score || 0)}%`;
+                
+                if (stats.org_name) {
+                    document.getElementById('orgTitle').innerText = `${stats.org_name} | Performance Intelligence`;
+                }
+            } catch (e) {}
         }
 
-        async function createJob() {
-            const title = document.getElementById('job-title').value;
-            const tech = document.getElementById('tech-reqs').value;
-            const soft = document.getElementById('soft-reqs').value;
-            if(!title) return alert("Title required");
+        async function fetchStudents() {
+            try {
+                const res = await fetch(`${API_BASE}/api/org/students`, {
+                    headers: { 'Authorization': `Bearer ${auth_token}` }
+                });
+                const students = await res.json();
+                const tbody = document.getElementById('student-list');
+                
+                if (students.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="6" class="px-10 py-12 text-center text-slate-600 uppercase tracking-widest text-[10px] font-black">No students linked to your organization</td></tr>';
+                    return;
+                }
 
-            await fetch(`${API_URL}/jobs`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ title, technical_requirements: tech, soft_skill_requirements: soft })
-            });
-            fetchJobs();
-            document.getElementById('job-title').value = ''; 
+                tbody.innerHTML = students.map(s => `
+                    <tr class="glass-hover transition-colors">
+                        <td class="px-10 py-6">
+                            <p class="text-white font-bold">${s.name}</p>
+                            <p class="text-[10px] text-slate-500">${s.email}</p>
+                        </td>
+                        <td class="px-10 py-6 text-[10px] font-black uppercase tracking-widest text-slate-400">${s.batch_name || 'N/A'}</td>
+                        <td class="px-10 py-6 font-black text-indigo-400">${Math.round(s.avg_tech || 0)}%</td>
+                        <td class="px-10 py-6 text-slate-500 font-bold">${s.sessions_count}</td>
+                        <td class="px-10 py-6 text-slate-500 text-[10px] uppercase font-mono">${s.last_active ? new Date(s.last_active).toLocaleDateString() : 'NEVER'}</td>
+                        <td class="px-10 py-6 text-right">
+                            <button onclick="window.location.href='dashboard.html?user_id=${s.id}'" class="p-3 rounded-xl bg-indigo-500/10 text-indigo-400 hover:bg-indigo-500 hover:text-white transition-all"><i class="fa-solid fa-chart-line"></i></button>
+                        </td>
+                    </tr>
+                `).join('');
+            } catch (e) {}
         }
 
-        async function deleteJob(id) {
-            if(confirm("Delete this job?")) {
-                await fetch(`${API_URL}/jobs/${id}`, { method: 'DELETE' });
-                fetchJobs();
+        function showCreateBatch() {
+            document.getElementById('batchModal').classList.remove('hidden');
+            document.getElementById('inviteCodeResult').classList.add('hidden');
+            document.getElementById('batchSubmitBtn').classList.remove('hidden');
+        }
+
+        function closeBatchModal() {
+            document.getElementById('batchModal').classList.add('hidden');
+        }
+
+        function initBatchForm() {
+            const form = document.getElementById('batchForm');
+            form.onsubmit = async (e) => {
+                e.preventDefault();
+                const name = document.getElementById('batchName').value;
+                try {
+                    const res = await fetch(`${API_BASE}/api/org/batches`, {
+                        method: 'POST',
+                        headers: { 
+                            'Content-Type': 'application/json',
+                            'Authorization': `Bearer ${auth_token}`
+                        },
+                        body: JSON.stringify({ name })
+                    });
+                    const data = await res.json();
+                    if (res.ok) {
+                        document.getElementById('generatedCode').innerText = data.invite_code;
+                        document.getElementById('inviteCodeResult').classList.remove('hidden');
+                        document.getElementById('batchSubmitBtn').classList.add('hidden');
+                        fetchOrgStats();
+                    }
+                } catch (e) { alert("Failed to create batch"); }
+            };
+        }
+
+        async function fetchSettings() {
+            try {
+                const res = await fetch(`${API_BASE}/api/admin/settings`, {
+                    headers: { 'Authorization': `Bearer ${auth_token}` }
+                });
+                const settings = await res.json();
+                updateModeUI(settings.question_mode || 'curated');
+            } catch (e) {}
+        }
+
+        async function setMode(mode) {
+            try {
+                await fetch(`${API_BASE}/api/admin/settings`, {
+                    method: 'POST',
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${auth_token}`
+                    },
+                    body: JSON.stringify({ key: 'question_mode', value: mode })
+                });
+                updateModeUI(mode);
+            } catch (e) {}
+        }
+
+        function updateModeUI(mode) {
+            const curated = document.getElementById('modeCurated');
+            const ai = document.getElementById('modeAI');
+            if (mode === 'curated') {
+                curated.className = "px-4 py-1.5 rounded-lg text-[10px] font-black transition-all bg-white text-black shadow-lg";
+                ai.className = "px-4 py-1.5 rounded-lg text-[10px] font-black transition-all text-slate-500 hover:text-slate-300";
+            } else {
+                ai.className = "px-4 py-1.5 rounded-lg text-[10px] font-black transition-all bg-white text-black shadow-lg";
+                curated.className = "px-4 py-1.5 rounded-lg text-[10px] font-black transition-all text-slate-500 hover:text-slate-300";
             }
         }
 
-        // --- CANDIDATE PIPELINE LOGIC ---
-        async function fetchCandidates() {
+        async function fetchStats() {
             try {
-                const res = await fetch(`${API_URL}/candidates`);
-                const candidates = await res.json();
-                renderCandidates(candidates);
-            } catch(e) { console.error(e); }
+                const res = await fetch(`${API_BASE}/api/admin/analytics`, {
+                    headers: { 'Authorization': `Bearer ${auth_token}` }
+                });
+                const data = await res.json();
+                
+                document.getElementById('totalInterviews').innerText = data.stats.total_interviews;
+                document.getElementById('avgTech').innerText = `${data.stats.avg_tech}%`;
+                document.getElementById('avgComm').innerText = `${data.stats.avg_comm}%`;
+                document.getElementById('activeVerticals').innerText = data.verticals.length;
+                document.getElementById('platformAccuracy').innerText = `${data.stats.platform_accuracy_index}%`;
+                document.getElementById('masterRefs').innerText = data.stats.master_references;
+
+                renderVerticalStats(data.verticals);
+                renderTopPerformers(data.top_performers);
+            } catch(e) { console.error("Stats Error:", e); }
         }
 
-        function renderCandidates(candidates) {
-            const tbody = document.getElementById('candidate-list');
-            if(candidates.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="7" class="px-6 py-8 text-center text-gray-400">No interviews recorded yet.</td></tr>`;
+        async function fetchSessions() {
+            try {
+                const { page, limit, search, vertical } = state.session;
+                const params = new URLSearchParams({ page, limit, search, vertical });
+                const res = await fetch(`${API_BASE}/api/admin/sessions?${params}`, {
+                    headers: { 'Authorization': `Bearer ${auth_token}` }
+                });
+                const { data, total, pages } = await res.json();
+                
+                renderSessions(data);
+                document.getElementById('sessionPaginationInfo').innerText = `Page ${page} of ${pages || 1}`;
+                document.getElementById('sessionPrevPage').disabled = page <= 1;
+                document.getElementById('sessionNextPage').disabled = page >= pages;
+            } catch (e) { console.error("Session Fetch Error:", e); }
+        }
+
+        async function fetchQuestions() {
+            try {
+                const { page, limit, search, vertical, difficulty } = state.q;
+                const params = new URLSearchParams({ page, limit, search, vertical, difficulty });
+                const res = await fetch(`${API_BASE}/api/admin/questions?${params}`, {
+                    headers: { 'Authorization': `Bearer ${auth_token}` }
+                });
+                const { data, total, pages } = await res.json();
+                
+                renderQuestions(data);
+                document.getElementById('qPaginationInfo').innerText = `Page ${page} of ${pages || 1}`;
+                document.getElementById('qPrevPage').disabled = page <= 1;
+                document.getElementById('qNextPage').disabled = page >= pages;
+            } catch (e) { console.error("Question Fetch Error:", e); }
+        }
+
+        function debounceSearch(type) {
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(() => {
+                state[type].search = document.getElementById(type === 'session' ? 'sessionSearch' : 'qSearch').value;
+                state[type].page = 1;
+                type === 'session' ? fetchSessions() : fetchQuestions();
+            }, 500);
+        }
+
+        function resetAndFetch(type) {
+            if (type === 'session') {
+                state.session.vertical = document.getElementById('sessionVerticalFilter').value;
+                state.session.page = 1;
+                fetchSessions();
+            } else {
+                state.q.vertical = document.getElementById('qVerticalFilter').value;
+                state.q.difficulty = document.getElementById('qDiffFilter').value;
+                state.q.page = 1;
+                fetchQuestions();
+            }
+        }
+
+        function changePage(type, delta) {
+            state[type].page += delta;
+            type === 'session' ? fetchSessions() : fetchQuestions();
+        }
+
+        function renderVerticalStats(verticals) {
+            const container = document.getElementById('verticalStats');
+            container.innerHTML = verticals.map(v => `
+                <div class="flex items-center justify-between p-4 bg-slate-900/50 rounded-2xl border border-white/5">
+                    <div>
+                        <p class="text-white font-bold">${v.vertical}</p>
+                        <p class="text-[10px] text-slate-500 uppercase tracking-widest">${v.count} Interviews</p>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-indigo-400 font-black text-xl">${Math.round(v.avg_score)}%</p>
+                        <div class="w-32 h-1 bg-slate-800 rounded-full mt-1 overflow-hidden">
+                            <div class="h-full bg-indigo-500" style="width: ${v.avg_score}%"></div>
+                        </div>
+                    </div>
+                </div>
+            `).join('') || '<p class="text-slate-600 italic">No data available.</p>';
+        }
+
+        function renderTopPerformers(performers) {
+            const container = document.getElementById('topPerformers');
+            container.innerHTML = performers.map(p => `
+                <div class="flex items-center gap-4 p-4 hover:bg-white/5 rounded-2xl transition-all">
+                    <div class="w-10 h-10 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-500 font-bold">
+                        ${p.name.charAt(0)}
+                    </div>
+                    <div class="flex-grow">
+                        <p class="text-white font-bold text-sm">${p.name}</p>
+                        <p class="text-[10px] text-slate-500 uppercase tracking-widest">${p.role_target}</p>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-emerald-400 font-black text-sm">${Math.round((p.technical_score + p.communication_score)/2)}%</p>
+                    </div>
+                </div>
+            `).join('') || '<p class="text-slate-600 italic">No data available.</p>';
+        }
+
+        function renderSessions(sessions) {
+            const tbody = document.getElementById('session-list');
+            if(!sessions || sessions.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="px-10 py-12 text-center text-slate-600 uppercase tracking-widest text-[10px] font-black">Archive Empty</td></tr>`;
                 return;
             }
 
-            tbody.innerHTML = candidates.map(c => {
-                let score = "Pending";
-                let badgeColor = "bg-gray-100 text-gray-600";
-                
-                if (c.status === 'completed' && c.analysis_results) {
-                    const report = c.analysis_results.report || c.analysis_results;
-                    if(report.includes("Match Score")) {
-                        const match = report.match(/Match Score.*?(\d+)\/10/);
-                        if(match) score = `${match[1]}/10`;
-                        else score = "Analyzed";
-                        badgeColor = "bg-green-100 text-green-700 font-bold";
-                    }
-                }
-
+            tbody.innerHTML = sessions.map(s => {
+                const date = new Date(s.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
                 return `
-                <tr class="hover:bg-gray-50 transition">
-                    <td class="px-6 py-4">
-                        <input type="checkbox" class="candidate-select w-4 h-4 rounded text-blue-600" value="${c.bot_id}" onchange="toggleCompareButton()">
-                    </td>
-                    <td class="px-6 py-4 font-medium text-slate-800">${c.candidate_name || 'Unknown'}</td>
-                    <td class="px-6 py-4 text-slate-600">${c.job_title || 'General Interview'}</td>
-                    <td class="px-6 py-4 text-slate-400">${new Date(c.created_at).toLocaleDateString()}</td>
-                    <td class="px-6 py-4">
-                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium capitalize ${c.status === 'completed' ? 'bg-blue-100 text-blue-800' : 'bg-yellow-100 text-yellow-800'}">
-                            ${c.status}
-                        </span>
-                    </td>
-                    <td class="px-6 py-4">
-                        <span class="px-2 py-1 rounded text-xs ${badgeColor}">${score}</span>
-                    </td>
-                    <td class="px-6 py-4 text-right">
-                        ${c.status === 'completed' ? 
-                            `<a href="report.html?bot_id=${c.bot_id}" class="text-blue-600 hover:text-blue-900 font-medium text-xs">View Report</a>` 
-                            : '<span class="text-gray-400 text-xs">Processing...</span>'}
-                    </td>
-                </tr>
+                    <tr class="glass-hover transition-colors">
+                        <td class="px-10 py-6 text-slate-500 font-mono text-[11px] uppercase">${date}</td>
+                        <td class="px-10 py-6 font-bold text-white">${s.role_target || s.role}</td>
+                        <td class="px-10 py-6"><span class="text-indigo-400 font-black">${s.technical_score}%</span></td>
+                        <td class="px-10 py-6"><span class="text-emerald-400 font-black">${s.communication_score}%</span></td>
+                        <td class="px-10 py-6 text-right">
+                            <a href="dashboard.html?session_id=${s.id}" class="inline-block p-3 rounded-xl bg-white/5 text-slate-400 hover:text-white hover:bg-white/10 transition-all"><i class="fa-solid fa-arrow-right-long"></i></a>
+                        </td>
+                    </tr>
                 `;
             }).join('');
         }
 
-        // --- [NEW] COMPARISON LOGIC ---
-        function toggleCompareButton() {
-            const selected = document.querySelectorAll('.candidate-select:checked');
-            const btn = document.getElementById('compare-btn');
-            if (selected.length === 2) {
-                btn.classList.remove('hidden');
-            } else {
-                btn.classList.add('hidden');
-            }
-        }
-
-        function goToComparison() {
-            const selected = Array.from(document.querySelectorAll('.candidate-select:checked'))
-                                  .map(cb => cb.value);
-            if (selected.length !== 2) {
-                alert("Please select exactly 2 candidates to compare.");
+        function renderQuestions(questions) {
+            const tbody = document.getElementById('q-list');
+            if(!questions || questions.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" class="p-10 text-center text-slate-600 uppercase tracking-widest text-[10px] font-black">No active bank entries</td></tr>';
                 return;
             }
-            window.location.href = `compare.html?id1=${selected[0]}&id2=${selected[1]}`;
+
+            tbody.innerHTML = questions.map(q => `
+                <tr class="glass-hover transition-colors">
+                    <td class="px-10 py-6 font-bold text-white">${q.role || q.vertical}</td>
+                    <td class="px-10 py-6"><span class="px-3 py-1 bg-white/5 rounded-full text-[10px] font-black border border-white/10 uppercase">${q.difficulty_level || q.difficulty}</span></td>
+                    <td class="px-10 py-6 text-slate-500 italic font-mono text-[11px] line-clamp-1">${q.question_text}</td>
+                    <td class="px-10 py-6 text-right flex justify-end gap-3">
+                        <button onclick="deleteQuestion(${q.id})" class="text-rose-500/50 hover:text-rose-500 transition-colors"><i class="fa-solid fa-trash-can"></i></button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        async function suggestQuestions() {
+            const role = document.getElementById('qRole').value;
+            const difficulty = document.getElementById('qDiff').value;
+            if (!role) return alert("Specify role first");
+            
+            const btn = event.target;
+            btn.innerText = "THINKING...";
+            btn.disabled = true;
+
+            try {
+                const res = await fetch(`${API_BASE}/api/admin/suggest-questions`, {
+                    method: 'POST',
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${auth_token}`
+                    },
+                    body: JSON.stringify({ role, difficulty })
+                });
+                const suggestions = await res.json();
+                const list = document.getElementById('suggestList');
+                list.innerHTML = suggestions.map(s => `
+                    <div class="p-6 rounded-[1.5rem] border border-white/5 hover:border-indigo-500/50 hover:bg-indigo-500/5 transition-all cursor-pointer group" onclick="pickSuggestion('${s.replace(/'/g, "\\'")}')">
+                        <p class="text-sm text-slate-400 group-hover:text-white font-medium">${s}</p>
+                    </div>
+                `).join('');
+                document.getElementById('suggestModal').classList.remove('hidden');
+            } catch (err) { alert("AI Failure"); }
+            finally { btn.innerText = "AI SUGGEST"; btn.disabled = false; }
+        }
+
+        function pickSuggestion(text) {
+            document.getElementById('qText').value = text;
+            closeSuggest();
+        }
+
+        function closeSuggest() { document.getElementById('suggestModal').classList.add('hidden'); }
+
+        async function deleteQuestion(id) {
+            if (!confirm("Remove entry?")) return;
+            try {
+                await fetch(`${API_BASE}/api/admin/questions/${id}`, { 
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${auth_token}` }
+                });
+                fetchQuestions();
+            } catch (e) {}
+        }
+
+        function initQuestionForm() {
+            const form = document.getElementById('addQuestionForm');
+            const status = document.getElementById('qStatus');
+
+            form.onsubmit = async (e) => {
+                e.preventDefault();
+                const payload = {
+                    role: document.getElementById('qRole').value,
+                    vertical: document.getElementById('qVertical').value,
+                    difficulty: document.getElementById('qDiff').value,
+                    question_text: document.getElementById('qText').value
+                };
+
+                try {
+                    const res = await fetch(`${API_BASE}/api/admin/add-question`, {
+                        method: 'POST',
+                        headers: { 
+                            'Content-Type': 'application/json',
+                            'Authorization': `Bearer ${auth_token}`
+                        },
+                        body: JSON.stringify(payload)
+                    });
+                    
+                    if (res.ok) {
+                        status.innerText = "ENTRY PERSISTED SUCCESSFULLY";
+                        status.className = "mt-6 text-[10px] font-black text-emerald-400 tracking-widest";
+                        form.reset();
+                        fetchQuestions();
+                    } else throw new Error();
+                } catch (err) {
+                    status.innerText = "PERSISTENCE ERROR";
+                    status.className = "mt-6 text-[10px] font-black text-rose-400 tracking-widest";
+                }
+                status.classList.remove('hidden');
+                setTimeout(() => status.classList.add('hidden'), 3000);
+            };
         }
     </script>
 </body>
