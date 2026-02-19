@@ -87,6 +87,30 @@
             </div>
         </div>
 
+        <!-- Global Analytics (Hidden for Org Admins via JS) -->
+        <div id="globalAnalyticsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6 mb-12">
+            <div class="glass-card p-6 rounded-2xl border border-white/5">
+                <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Avg Tech</p>
+                <h2 id="avgTech" class="text-2xl font-black text-indigo-400">0%</h2>
+            </div>
+            <div class="glass-card p-6 rounded-2xl border border-white/5">
+                <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Avg Comm</p>
+                <h2 id="avgComm" class="text-2xl font-black text-emerald-400">0%</h2>
+            </div>
+            <div class="glass-card p-6 rounded-2xl border border-white/5">
+                <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Verticals</p>
+                <h2 id="activeVerticals" class="text-2xl font-black text-blue-400">0</h2>
+            </div>
+            <div class="glass-card p-6 rounded-2xl border border-white/5">
+                <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Accuracy</p>
+                <h2 id="platformAccuracy" class="text-2xl font-black text-purple-400">0%</h2>
+            </div>
+            <div class="glass-card p-6 rounded-2xl border border-white/5">
+                <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Master Refs</p>
+                <h2 id="masterRefs" class="text-2xl font-black text-rose-400">0</h2>
+            </div>
+        </div>
+
         <!-- Student Leaderboard -->
         <div class="glass-card rounded-[2.5rem] overflow-hidden mb-12">
             <div class="p-10 border-b border-white/5">
@@ -343,11 +367,13 @@
                 const activeBank = document.getElementById('activeBankSection');
                 const sessionArchive = document.getElementById('sessionArchiveSection');
                 const mainLists = document.getElementById('mainListsSection');
+                const globalAnalytics = document.getElementById('globalAnalyticsGrid');
 
                 if (modeControl) modeControl.style.display = 'none';
                 if (qBankSection) qBankSection.style.display = 'none';
                 if (activeBank) activeBank.style.display = 'none';
                 if (sessionArchive) sessionArchive.style.display = 'none';
+                if (globalAnalytics) globalAnalytics.style.display = 'none';
                 if (mainLists) mainLists.className = "lg:col-span-3 flex flex-col gap-8"; 
                 
                 fetchOrgStats();

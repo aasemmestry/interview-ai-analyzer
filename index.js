@@ -138,10 +138,11 @@ app.post('/api/speak', async (req, res) => {
         if (!text) return res.status(400).json({ error: "Text is required" });
 
         const tts = new MsEdgeTTS();
-        await tts.setMetadata("en-US-JennyNeural", OUTPUT_FORMAT.MP3_128K);
+        // Task 2: Switch to Aria (authoritative) and professional settings
+        await tts.setMetadata("en-US-AriaNeural", OUTPUT_FORMAT.MP3_128K);
 
-        // STREAMING FIX: Avoids OneDrive ENOENT/File Locking issues
-        const { audioStream } = tts.toStream(text);
+        // Task 2: Slow down speech rate (-10%) for better clarity
+        const { audioStream } = tts.toStream(text, { rate: "-10%" });
 
         res.set({
             'Content-Type': 'audio/mpeg',
@@ -293,9 +294,11 @@ app.post('/api/transcribe', authenticateToken, uploadRecordings.single('audio'),
 
         console.log(`[Whisper] Transcribing file: ${audioPath}`);
 
+        // Task 1: Add prompt for technical dictionary context
         const transcription = await groq.audio.transcriptions.create({
             file: fs.createReadStream(audioPath),
             model: "whisper-large-v3-turbo",
+            prompt: "Technical interview about SEO, digital marketing, backlinks, schema markup, canonical tags, SERP, and web development.",
             response_format: "json",
             language: "en"
         });
@@ -385,6 +388,13 @@ app.post('/api/analyze-answer', authenticateToken, uploadRecordings.single('audi
                 YOU MUST WRITE A TEXTBOOK, INDUSTRY-STANDARD ANSWER FROM SCRATCH for each "ideal_answer".
                 Pretend the user said nothing. Do NOT reference the user's answer. 
                 Do NOT paraphrase the user. Just provide the factual, expert answer to the question.
+
+                TRANSCRIPT INTEGRITY (IMPORTANT):
+                Do not correct or paraphrase the candidate's transcript in the "user_answer" field. 
+                Use the exact text provided in the transcript for "user_answer".
+                If the transcript is "backlinks", do not change it to "Backlinks". 
+                If the transcript is gibberish, keep it as gibberish.
+                This ensures the candidate sees exactly what the AI heard.
 
                 SKILL EVALUATION RULES:
                 Evaluate the transcript and assign realistic scores between 10 and 100 for each.
@@ -791,10 +801,6 @@ app.post('/api/org/batches', authenticateToken, isAdmin, async (req, res) => {
 // 8. Admin Settings (GET)
 app.get('/api/admin/settings', authenticateToken, isAdmin, async (req, res) => {
     try {
-        const userRes = await pool.query("SELECT role FROM users WHERE id = $1", [req.user.id]);
-        const role = userRes.rows[0]?.role;
-
-        // Optional: If you want to restrict settings view for org_admins in the future
         const result = await pool.query("SELECT key, value FROM app_settings");
         const settings = result.rows.reduce((acc, row) => {
             acc[row.key] = row.value;
