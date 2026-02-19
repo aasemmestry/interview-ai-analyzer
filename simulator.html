@@ -96,6 +96,11 @@
     </header>
 
     <main class="flex-grow flex p-8 gap-8 overflow-hidden relative">
+        <!-- Toast Notification -->
+        <div id="cheating-toast" class="fixed top-20 left-1/2 -translate-x-1/2 bg-red-600/90 backdrop-blur-md text-white px-6 py-3 rounded-xl border border-red-400/50 shadow-2xl z-[300] flex items-center gap-3 transform translate-y-[-100px] opacity-0 transition-all duration-500">
+            <span class="text-xl">⚠️</span>
+            <span class="font-bold tracking-tight">Warning: Please maintain eye contact with the camera.</span>
+        </div>
         
         <div class="w-2/3 flex flex-col gap-6 h-full">
             <div class="video-wrapper flex-grow relative group">
@@ -173,6 +178,13 @@
             </div>
 
             <button id="nextBtn" disabled class="group relative w-full bg-white text-black h-24 rounded-2xl font-black text-lg uppercase tracking-wider shadow-[0_0_30px_rgba(255,255,255,0.1)] hover:shadow-[0_0_50px_rgba(255,255,255,0.3)] transition-all transform active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none overflow-hidden">
+                <span id="processing-spinner" class="hidden absolute inset-0 bg-white flex items-center justify-center gap-3 z-20">
+                    <svg class="animate-spin h-6 w-6 text-black" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    <span class="text-sm font-black uppercase tracking-tighter">Processing Audio...</span>
+                </span>
                 <span class="relative z-10 flex items-center justify-center gap-3">
                     <span id="btnText">Waiting for Setup...</span>
                     <svg id="btnIcon" class="w-5 h-5 transition-transform group-hover:translate-x-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
@@ -197,14 +209,20 @@
     const API_BASE = window.location.origin === 'null' || window.location.protocol === 'file:' ? 'http://localhost:3000' : '';
     
     // State
+    window.currentVisualData = { eyeContact: 50, smiling: 0, stress: 0, confidence: 50 };
+    window.visualBuffer = [];
+    let metricsBuffer = []; // NEW: Combined acoustic + visual buffer
+    let samplingInterval;
+    let lowEyeContactTimer = 0; // Tracks consecutive low eye contact samples
+    let toastVisible = false;
     let faceLandmarker;
     let video = document.getElementById("webcam");
     let recognition;
     let isRecording = false;
     let currentQuestionIndex = 0;
     let questions = [];
-    let conversationHistory = [];
-    let timerInterval;
+    window.sessionData = [];
+    let timerInterval = null;
     let secondsElapsed = 0;
     let mediaRecorder;
     let audioChunks = [];
@@ -213,8 +231,40 @@
     let finalTranscript = "";
     let lastVideoTime = -1; // Throttling fix
 
+    // Audio Analysis State
+    let audioContext;
+    let analyser;
+    let microphone;
+    let currentVolume = 0;
+    let startTime = 0;
+    let wordTimestamps = [];
+
     // Detect Safari (It hates WebGL/GPU delegates in MediaPipe)
     const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+
+    // ================= AUDIO ANALYSIS (ACOUSTIC) =================
+    async function initAudioAnalysis(stream) {
+        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        analyser = audioContext.createAnalyser();
+        microphone = audioContext.createMediaStreamSource(stream);
+        microphone.connect(analyser);
+        analyser.fftSize = 256;
+        
+        const dataArray = new Uint8Array(analyser.frequencyBinCount);
+        
+        function updateVolume() {
+            if (!isRecording) return;
+            analyser.getByteFrequencyData(dataArray);
+            let sum = 0;
+            for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
+            let average = sum / dataArray.length;
+            
+            // Convert to dB-like scale (roughly -100 to 0)
+            currentVolume = average > 0 ? 20 * Math.log10(average / 255) : -100;
+            requestAnimationFrame(updateVolume);
+        }
+        updateVolume();
+    }
 
     // ================= MEDIA PIPE (VISION) =================
     async function initVisualAI() {
@@ -261,42 +311,63 @@
     }
 
     function processFaceData(blendshapes) {
-        // Extract key metrics
-        const smileLeft = blendshapes.find(s => s.categoryName === 'mouthSmileLeft').score;
-        const smileRight = blendshapes.find(s => s.categoryName === 'mouthSmileRight').score;
-        const eyeLookInLeft = blendshapes.find(s => s.categoryName === 'eyeLookInLeft').score;
-        const eyeLookInRight = blendshapes.find(s => s.categoryName === 'eyeLookInRight').score;
-        const browDownLeft = blendshapes.find(s => s.categoryName === 'browDownLeft').score;
+        try {
+            // Extract key metrics
+            const smileLeft = blendshapes.find(s => s.categoryName === 'mouthSmileLeft')?.score || 0;
+            const smileRight = blendshapes.find(s => s.categoryName === 'mouthSmileRight')?.score || 0;
+            const eyeLookInLeft = blendshapes.find(s => s.categoryName === 'eyeLookInLeft')?.score || 0;
+            const eyeLookInRight = blendshapes.find(s => s.categoryName === 'eyeLookInRight')?.score || 0;
+            const browDownLeft = blendshapes.find(s => s.categoryName === 'browDownLeft')?.score || 0;
 
-        // Calculations
-        const smileAvg = (smileLeft + smileRight) / 2;
-        const eyeContact = 1 - ((eyeLookInLeft + eyeLookInRight) / 2); // Inverted: Looking away is bad
-        const stress = browDownLeft; 
+            // Calculations
+            const smileAvg = (smileLeft + smileRight) / 2;
+            const eyeContact = 1 - ((eyeLookInLeft + eyeLookInRight) / 2); // Inverted: Looking away is bad
+            const stress = browDownLeft; 
 
-        // Composite Confidence Score (0-100)
-        let confidence = (smileAvg * 0.3) + (eyeContact * 0.5) + ((1 - stress) * 0.2);
-        confidence = Math.min(Math.max(confidence * 100, 10), 100);
+            // FORGIVING SENTIMENT MATH: Baseline 60%. Add smile bonus, subtract stress penalty.
+            let sentimentCalc = 60 + (smileAvg * 40) - (stress * 30);
+            const sentiment = Math.min(100, Math.max(10, Math.round(sentimentCalc)));
 
-        // Update UI
-        const bar = document.getElementById('confidenceBar');
-        const text = document.getElementById('meterText');
-        
-        if(bar) bar.style.width = `${confidence}%`;
-        
-        // Logic for "Human" text
-        if(text) {
-            if (confidence > 80) text.innerText = "High Engagement";
-            else if (confidence > 50) text.innerText = "Steady";
-            else text.innerText = "Low Eye Contact";
+            // Composite Confidence Score (0-100)
+            let confidence = (sentiment / 100 * 0.4) + (eyeContact * 0.6);
+            confidence = Math.min(Math.max(confidence * 100, 10), 100);
+
+            // Update UI
+            const bar = document.getElementById('confidenceBar');
+            const text = document.getElementById('meterText');
+            
+            if(bar) bar.style.width = `${confidence}%`;
+            
+            if(text) {
+                if (confidence > 80) text.innerText = "High Engagement";
+                else if (confidence > 50) text.innerText = "Steady";
+                else text.innerText = "Low Eye Contact";
+            }
+
+            // Store for current moment - FORCE UPDATE
+            window.currentVisualData = {
+                eyeContact: Math.round(eyeContact * 100),
+                smiling: sentiment, // Now using the "forgiving" sentiment score
+                stress: Math.round(stress * 100),
+                confidence: Math.round(confidence)
+            };
+            window.visualBuffer.push(sentiment); // NEW: Continuous buffering for averaging
+        } catch (e) {
+            console.warn("Face Data Process Error:", e);
         }
+    }
 
-        // Store for current moment
-        window.currentVisualData = {
-            eyeContact: Math.round(eyeContact * 100),
-            smiling: Math.round(smileAvg * 100),
-            stress: Math.round(stress * 100),
-            confidence: Math.round(confidence)
-        };
+    function showCheatingToast(show) {
+        const toast = document.getElementById('cheating-toast');
+        if (show) {
+            toast.classList.remove('translate-y-[-100px]', 'opacity-0');
+            toast.classList.add('translate-y-0', 'opacity-100');
+            toastVisible = true;
+        } else {
+            toast.classList.add('translate-y-[-100px]', 'opacity-0');
+            toast.classList.remove('translate-y-0', 'opacity-100');
+            toastVisible = false;
+        }
     }
 
     // ================= AUDIO VISUALIZER (AURA) =================
@@ -340,6 +411,7 @@
         const role = localStorage.getItem('target_role');
         const jobDesc = localStorage.getItem('job_description');
         const diff = localStorage.getItem('interview_difficulty');
+        const count = localStorage.getItem('question_count');
 
         if (!role) {
             console.warn("Session data missing. Redirecting to setup.");
@@ -361,7 +433,8 @@
                 body: JSON.stringify({
                     role: role,
                     job_description: jobDesc,
-                    difficulty: diff
+                    difficulty: diff,
+                    question_count: count
                 })
             });
 
@@ -379,6 +452,34 @@
             initRecognition();
             isRecording = true;
 
+            // Start Audio Recorder for first question
+            if (mediaRecorder) {
+                audioChunks = [];
+                mediaRecorder.start();
+            }
+
+            // Start Visual & Acoustic Sampling (every 500ms)
+            if (samplingInterval) clearInterval(samplingInterval);
+            samplingInterval = setInterval(() => {
+                if (isRecording && window.currentVisualData) {
+                    metricsBuffer.push({ 
+                        ...window.currentVisualData,
+                        volume: currentVolume
+                    });
+
+                    // Eye Contact Alert Logic
+                    if (window.currentVisualData.eyeContact < 30) {
+                        lowEyeContactTimer++;
+                        if (lowEyeContactTimer >= 6 && !toastVisible) { // 3 seconds at 500ms
+                            showCheatingToast(true);
+                        }
+                    } else {
+                        lowEyeContactTimer = 0;
+                        if (toastVisible) showCheatingToast(false);
+                    }
+                }
+            }, 500);
+
             // Update Button
             const nextBtn = document.getElementById('nextBtn');
             nextBtn.disabled = false;
@@ -389,42 +490,77 @@
                 </span>
             `;
 
-            fetchAdditionalQuestions(role);
+            // Only fetch more if the user requested more than 1
+            if (parseInt(count) > 1) {
+                fetchAdditionalQuestions(role);
+            }
 
         } catch (err) {
             console.error("Initialization Error:", err);
             const fallbackQuestions = [
-                "Tell me about a challenging technical problem you've solved recently.",
-                "Describe your experience with the technology stack mentioned in your resume.",
-                "How do you handle conflict or differing opinions within a team setting?",
-                "Walk me through your most significant project and your specific contribution."
+                "Could you walk me through a complex technical challenge you faced and how you overcame it?",
+                "How do you stay updated with the latest trends and technologies in your specific field?",
+                "Describe a situation where you had to work with a difficult teammate or stakeholder. How did you manage it?",
+                "What is your approach to ensuring high quality and performance in your technical projects?",
+                "If you were to start your most recent project from scratch today, what would you do differently?"
             ];
-            const randomFallback = fallbackQuestions[Math.floor(Math.random() * fallbackQuestions.length)];
+            const qCount = parseInt(localStorage.getItem('question_count')) || 1;
             
-            console.log("Starting fallback mode with question:", randomFallback);
+            // Pick N random questions from fallback
+            questions = fallbackQuestions.sort(() => 0.5 - Math.random()).slice(0, qCount);
             
-            questions = [randomFallback];
+            console.log("Starting fallback mode with questions:", questions);
+            
             displayQuestion(questions[0]);
             speakText(questions[0]);
             
             startTimer();
             initRecognition();
             isRecording = true;
+
+            // Start Visual & Acoustic Sampling (every 500ms)
+            if (samplingInterval) clearInterval(samplingInterval);
+            samplingInterval = setInterval(() => {
+                if (isRecording && window.currentVisualData) {
+                    metricsBuffer.push({ 
+                        ...window.currentVisualData,
+                        volume: currentVolume
+                    });
+
+                    // Eye Contact Alert Logic
+                    if (window.currentVisualData.eyeContact < 30) {
+                        lowEyeContactTimer++;
+                        if (lowEyeContactTimer >= 6 && !toastVisible) { // 3 seconds at 500ms
+                            showCheatingToast(true);
+                        }
+                    } else {
+                        lowEyeContactTimer = 0;
+                        if (toastVisible) showCheatingToast(false);
+                    }
+                }
+            }, 500);
+
             document.getElementById('nextBtn').disabled = false;
-            document.getElementById('btnText').innerText = "Submit Answer";
+            document.getElementById('btnText').innerText = qCount > 1 ? "Submit Answer" : "Finish Interview";
         }
     }
 
     async function fetchAdditionalQuestions(role) {
         try {
+            const count = parseInt(localStorage.getItem('question_count')) || 5;
             const res = await fetch(`${API_BASE}/api/get-questions`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` },
-                body: JSON.stringify({ role })
+                body: JSON.stringify({ role, count })
             });
             const data = await res.json();
             if (data.questions && Array.isArray(data.questions)) {
-                questions = [...questions, ...data.questions];
+                // Ensure we don't exceed total count (questions[0] is already set)
+                const remainingNeeded = count - questions.length;
+                if (remainingNeeded > 0) {
+                    const extra = data.questions.slice(0, remainingNeeded);
+                    questions = [...questions, ...extra];
+                }
             }
         } catch (e) { console.warn("Background fetch failed", e); }
     }
@@ -443,41 +579,52 @@
         
         try {
             const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-            const TTS_URL = isLocal 
-                ? 'https://interview.datagreen.in/api/speak' 
-                : `${API_BASE}/api/speak`;
+            
+            // Try Production first (as requested for local dev), fallback to Local, then Browser
+            const primaryURL = isLocal ? 'https://interview.datagreen.in/api/speak' : `${API_BASE}/api/speak`;
+            const secondaryURL = isLocal ? `${API_BASE}/api/speak` : null;
 
-            console.log(`Attempting TTS via: ${TTS_URL}`);
+            async function fetchAudio(url) {
+                console.log(`[TTS] Requesting: ${url}`);
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 10000); // 10s timeout
 
-            const response = await fetch(TTS_URL, {
-                method: 'POST',
-                headers: { 
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
-                },
-                body: JSON.stringify({ text })
-            });
-
-            if (!response.ok) {
-                const errData = await response.json().catch(() => ({}));
-                throw new Error(errData.error || `Server Error ${response.status}`);
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        signal: controller.signal,
+                        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` },
+                        body: JSON.stringify({ text })
+                    });
+                    clearTimeout(timeoutId);
+                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                    return await response.blob();
+                } catch (e) {
+                    clearTimeout(timeoutId);
+                    throw e;
+                }
             }
 
-            const blob = await response.blob();
+            let blob;
+            try {
+                blob = await fetchAudio(primaryURL);
+            } catch (e) {
+                console.warn(`[TTS] Primary (${primaryURL}) failed, trying secondary...`);
+                if (secondaryURL) blob = await fetchAudio(secondaryURL);
+                else throw e;
+            }
+
             const url = URL.createObjectURL(blob);
             currentAudio = new Audio(url);
-            
-            currentAudio.onplay = () => console.log("✅ TTS Audio playing");
-            currentAudio.onerror = (e) => console.error("❌ Audio element error:", e);
-            
             await currentAudio.play();
+            console.log("✅ TTS Playback started");
 
         } catch (err) {
-            console.warn("❌ TTS Failed:", err.message);
-            console.log("Falling back to browser voice...");
+            console.error("❌ TTS Failed entirely:", err.message);
+            console.log("Falling back to robotic browser voice...");
             const u = new SpeechSynthesisUtterance(text);
             u.rate = 0.9;
-            u.pitch = 1.0;
+            u.pitch = 1.1;
             window.speechSynthesis.speak(u);
         }
     }
@@ -492,11 +639,15 @@
         recognition.interimResults = true;
         recognition.lang = 'en-US';
 
+        startTime = Date.now();
+        wordTimestamps = [];
+
         recognition.onresult = (event) => {
             let interimTranscript = '';
             for (let i = event.resultIndex; i < event.results.length; ++i) {
                 if (event.results[i].isFinal) {
                     finalTranscript += event.results[i][0].transcript + " ";
+                    wordTimestamps.push(Date.now());
                 } else {
                     interimTranscript += event.results[i][0].transcript;
                 }
@@ -514,15 +665,117 @@
     // --- BUTTON LOGIC ---
     document.getElementById('nextBtn').onclick = async () => {
         if (!isRecording) return;
+        
+        const btn = document.getElementById('nextBtn');
+        const btnText = document.getElementById('btnText');
+        const spinner = document.getElementById('processing-spinner');
 
-        conversationHistory.push({
-            question: questions[currentQuestionIndex],
-            answer: finalTranscript.trim() || "(No Answer Detected)",
-            visual_data: window.currentVisualData || { eyeContact: 50, smiling: 0, confidence: 50 }
+        // 1. Stop Recording Answer
+        if (mediaRecorder && mediaRecorder.state === "recording") {
+            mediaRecorder.stop();
+            // Show Processing State
+            btn.disabled = true;
+            if(spinner) spinner.classList.remove('hidden');
+            
+            // Wait for the final blob (with timeout)
+            await new Promise((resolve) => {
+                let attempts = 0;
+                const checkBlob = setInterval(() => {
+                    attempts++;
+                    if (audioBlob) {
+                        clearInterval(checkBlob);
+                        resolve();
+                    }
+                    if (attempts > 50) { // 5 seconds
+                        clearInterval(checkBlob);
+                        resolve(); // Fallback
+                    }
+                }, 100);
+            });
+        }
+
+        let transcribedText = "";
+        try {
+            if (audioBlob) {
+                const formData = new FormData();
+                formData.append('audio', audioBlob, 'answer.webm');
+                
+                const response = await fetch(`${API_BASE}/api/transcribe`, {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` },
+                    body: formData
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    transcribedText = data.text;
+                    console.log("Whisper Transcript:", transcribedText);
+                }
+            }
+        } catch (err) {
+            console.error("Transcription failed, falling back to browser text:", err);
+        }
+
+        // --- Sampling & Averaging Visual & Acoustic Data ---
+        let avgMetrics = { eyeContact: 50, smiling: 0, stress: 0, volume: -100, wpm: 0 };
+        
+        // Use high-frequency visual buffer for sentiment if available
+        const avgSentiment = window.visualBuffer.length > 0
+            ? Math.round(window.visualBuffer.reduce((a, b) => a + b, 0) / window.visualBuffer.length)
+            : 60; // Default to 60 if camera failed
+
+        if (metricsBuffer.length > 0) {
+            const sum = metricsBuffer.reduce((acc, val) => ({
+                eyeContact: acc.eyeContact + val.eyeContact,
+                smiling: acc.smiling + val.smiling, // This will be overwritten by the frame-by-frame average
+                stress: acc.stress + val.stress,
+                volume: acc.volume + val.volume
+            }), { eyeContact: 0, smiling: 0, stress: 0, volume: 0 });
+            
+            // Calculate WPM
+            const durationMinutes = (Date.now() - startTime) / 60000;
+            const textForWpm = transcribedText || finalTranscript;
+            const wordCount = textForWpm.trim().split(/\s+/).filter(w => w.length > 0).length;
+            const wpm = durationMinutes > 0 ? Math.round(wordCount / durationMinutes) : 0;
+
+            avgMetrics = {
+                eyeContact: Math.round(sum.eyeContact / metricsBuffer.length),
+                smiling: avgSentiment, // Now using high-frequency frame buffer
+                stress: Math.round(sum.stress / metricsBuffer.length),
+                volume: Math.round(sum.volume / metricsBuffer.length),
+                wpm: wpm
+            };
+        } else {
+            // Fallback if metricsBuffer empty but visualBuffer had frames
+            avgMetrics.smiling = avgSentiment;
+        }
+
+        metricsBuffer = []; // Clear for next round
+        window.visualBuffer = []; // NEW: Clear for the next question
+        startTime = Date.now(); // Reset for next question
+
+        const currentQuestion = questions[currentQuestionIndex] || "Question text missing";
+        const currentAnswer = transcribedText || finalTranscript.trim() || "(No Answer Detected)";
+
+        console.log("Saving Round:", { 
+            question: currentQuestion, 
+            user_answer: currentAnswer, 
+            acoustic_metrics: { volume: avgMetrics.volume, wpm: avgMetrics.wpm },
+            visual_metrics: { eyeContact: avgMetrics.eyeContact, smiling: avgMetrics.smiling, stress: avgMetrics.stress }
+        });
+
+        window.sessionData.push({
+            question: currentQuestion,
+            user_answer: currentAnswer,
+            acoustic_metrics: { volume: avgMetrics.volume, wpm: avgMetrics.wpm },
+            visual_metrics: { eyeContact: avgMetrics.eyeContact, smiling: avgMetrics.smiling, stress: avgMetrics.stress }
         });
 
         currentQuestionIndex++;
         finalTranscript = ""; 
+        audioBlob = null; // Clear blob for next question
+        audioChunks = [];
+        
         const box = document.getElementById('live-transcript-box');
         if(box) box.innerHTML = '<span class="text-gray-600 italic">Listening...</span>';
 
@@ -530,10 +783,17 @@
             displayQuestion(questions[currentQuestionIndex]);
             await speakText(questions[currentQuestionIndex]);
             
-            if (currentQuestionIndex === questions.length - 1) {
-                document.getElementById('btnText').innerText = "Finish Interview";
+            // Restart recording for next question
+            if (mediaRecorder) {
+                audioChunks = [];
+                mediaRecorder.start();
             }
+
+            btn.disabled = false;
+            if(spinner) spinner.classList.add('hidden');
+            btnText.innerText = (currentQuestionIndex === questions.length - 1) ? "Finish Interview" : "Submit Answer";
         } else {
+            if(spinner) spinner.classList.add('hidden');
             finishInterview();
         }
     };
@@ -541,17 +801,18 @@
     async function finishInterview() {
         isRecording = false;
         clearInterval(timerInterval);
+        if (samplingInterval) clearInterval(samplingInterval);
         if (recognition) recognition.stop();
         if (mediaRecorder) mediaRecorder.stop(); 
 
         document.getElementById('loadingOverlay').classList.remove('hidden');
         
+        // Wait briefly for the audio recorder to flush its final chunk
         await new Promise(r => setTimeout(r, 1000));
 
         const formData = new FormData();
-        formData.append('session_data', JSON.stringify(conversationHistory));
+        formData.append('session_data', JSON.stringify(window.sessionData));
         formData.append('role', localStorage.getItem('target_role'));
-        formData.append('user_id', JSON.parse(localStorage.getItem('auth_user')).id);
         if (audioBlob) {
             formData.append('audio', audioBlob, 'full_session.webm');
         }
@@ -562,14 +823,20 @@
                 headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` },
                 body: formData
             });
+
+            if (!res.ok) {
+                const errData = await res.json().catch(() => ({}));
+                throw new Error(errData.error || `Server Error ${res.status}`);
+            }
             
             const result = await res.json();
+            // Store results for dashboard immediate view
             localStorage.setItem('interview_results', JSON.stringify([result]));
             window.location.href = 'dashboard.html';
 
         } catch (err) {
-            console.error(err);
-            alert("Analysis failed. Check console.");
+            console.error("Analysis Error:", err);
+            alert("Analysis Failed: " + err.message);
             document.getElementById('loadingOverlay').classList.add('hidden');
         }
     }
@@ -593,12 +860,17 @@
             // Start Aura only after we have stream
             startAuraVisualizer(stream);
             initVisualAI();
+            initAudioAnalysis(stream);
 
             // Start Audio Recorder
             mediaRecorder = new MediaRecorder(stream);
-            mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
-            mediaRecorder.onstop = () => { audioBlob = new Blob(audioChunks, { type: 'audio/webm' }); };
-            mediaRecorder.start();
+            mediaRecorder.ondataavailable = e => {
+                if (e.data.size > 0) audioChunks.push(e.data);
+            };
+            mediaRecorder.onstop = () => { 
+                audioBlob = new Blob(audioChunks, { type: 'audio/webm' }); 
+            };
+            // mediaRecorder.start(); // Handled per question now
 
             // AUTO-INIT INTERVIEW
             initInterview();

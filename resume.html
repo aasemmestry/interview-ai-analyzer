@@ -81,6 +81,17 @@
                         </select>
                     </div>
                 </div>
+
+                <div>
+                    <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Number of Questions</label>
+                    <select id="questionCount" class="input-field w-full rounded-xl px-4 py-3 text-sm text-white appearance-none cursor-pointer">
+                        <option value="1">1 Question (Testing)</option>
+                        <option value="3">3 Questions (Quick)</option>
+                        <option value="5" selected>5 Questions (Standard)</option>
+                        <option value="10">10 Questions (Detailed)</option>
+                        <option value="15">15 Questions (Thorough)</option>
+                    </select>
+                </div>
             </div>
 
             <button onclick="startInterview()" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-5 rounded-2xl transition-all transform active:scale-[0.98] shadow-lg shadow-indigo-500/20 uppercase tracking-widest text-xs flex items-center justify-center gap-2 group">
@@ -135,6 +146,7 @@
             const jd = document.getElementById('jobDesc').value;
             const diff = document.getElementById('difficulty').value;
             const focus = document.getElementById('focusArea').value;
+            const count = document.getElementById('questionCount').value;
             
             if (!role) return alert("Please specify a Target Role.");
 
@@ -147,6 +159,7 @@
             localStorage.setItem('interview_difficulty', diff);
             localStorage.setItem('job_description', jd); // Save JD
             localStorage.setItem('focus_area', focus);   // Save Focus Area
+            localStorage.setItem('question_count', count); // Save Count
             
             // Send to Backend to Init Session
             try {
@@ -157,7 +170,7 @@
                         'Authorization': `Bearer ${localStorage.getItem('auth_token')}` 
                     },
                     // We send the data here too, just to warm up the cache
-                    body: JSON.stringify({ role, job_description: jd, difficulty: diff, focus_area: focus })
+                    body: JSON.stringify({ role, job_description: jd, difficulty: diff, focus_area: focus, question_count: count })
                 });
 
                 if (res.ok) {

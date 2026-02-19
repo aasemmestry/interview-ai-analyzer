@@ -64,8 +64,9 @@
                     const data = await res.json();
                     localStorage.setItem('auth_user', JSON.stringify(data));
                     localStorage.setItem('auth_token', data.token);
+                    localStorage.setItem('user_role', data.role); // Save role for UI checks
                     
-                    if (data.role === 'super_admin' || data.role === 'org_admin') {
+                    if (data.role === 'admin' || data.role === 'super_admin' || data.role === 'org_admin') {
                         window.location.href = 'admin.html';
                     } else {
                         window.location.href = 'dashboard.html';

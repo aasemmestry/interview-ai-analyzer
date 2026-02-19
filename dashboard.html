@@ -237,7 +237,53 @@
             <!-- Skills Matrix -->
             <div class="glass-card-dark p-10 rounded-[2.5rem] animate-fade-in" style="animation-delay: 0.6s">
                 <h3 class="text-slate-400 text-xs font-bold uppercase tracking-widest mb-8">Skill Vector Analysis</h3>
-                <div id="skillsMatrix" class="space-y-6"></div>
+                <div id="skillsMatrix" class="space-y-6">
+                    <div class="space-y-2">
+                        <div class="flex justify-between text-[10px] font-black uppercase tracking-widest">
+                            <span class="text-slate-200">System Design</span>
+                            <span class="text-white" id="skill-design">0%</span>
+                        </div>
+                        <div class="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
+                            <div id="bar-design" class="h-full bg-indigo-500 shadow-[0_0_10px_rgba(99,102,241,0.5)] transition-all duration-1000" style="width: 0%"></div>
+                        </div>
+                    </div>
+                    <div class="space-y-2">
+                        <div class="flex justify-between text-[10px] font-black uppercase tracking-widest">
+                            <span class="text-slate-200">Problem Solving</span>
+                            <span class="text-white" id="skill-problem">0%</span>
+                        </div>
+                        <div class="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
+                            <div id="bar-problem" class="h-full bg-blue-500 shadow-[0_0_10px_rgba(59,130,246,0.5)] transition-all duration-1000" style="width: 0%"></div>
+                        </div>
+                    </div>
+                    <div class="space-y-2">
+                        <div class="flex justify-between text-[10px] font-black uppercase tracking-widest">
+                            <span class="text-slate-200">Clarity</span>
+                            <span class="text-white" id="skill-clarity">0%</span>
+                        </div>
+                        <div class="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
+                            <div id="bar-clarity" class="h-full bg-cyan-500 shadow-[0_0_10px_rgba(6,182,212,0.5)] transition-all duration-1000" style="width: 0%"></div>
+                        </div>
+                    </div>
+                    <div class="space-y-2">
+                        <div class="flex justify-between text-[10px] font-black uppercase tracking-widest">
+                            <span class="text-slate-200">Confidence</span>
+                            <span class="text-white" id="skill-confidence">0%</span>
+                        </div>
+                        <div class="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
+                            <div id="bar-confidence" class="h-full bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.5)] transition-all duration-1000" style="width: 0%"></div>
+                        </div>
+                    </div>
+                    <div class="space-y-2">
+                        <div class="flex justify-between text-[10px] font-black uppercase tracking-widest">
+                            <span class="text-slate-200">Relevance</span>
+                            <span class="text-white" id="skill-relevance">0%</span>
+                        </div>
+                        <div class="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
+                            <div id="bar-relevance" class="h-full bg-violet-500 shadow-[0_0_10px_rgba(139,92,246,0.5)] transition-all duration-1000" style="width: 0%"></div>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -245,8 +291,8 @@
         <div class="html2pdf__page-break"></div>
         <div class="mt-8 glass-card-dark p-10 rounded-[2.5rem] animate-fade-in" style="animation-delay: 0.7s">
             <h3 class="text-slate-400 text-xs font-bold uppercase tracking-widest mb-8">Growth Trajectory</h3>
-            <div class="h-[300px]">
-                <canvas id="progressChart"></canvas>
+            <div class="chart-container" style="position: relative; height:300px; width:100%">
+                <canvas id="growthChart"></canvas>
             </div>
         </div>
     </div>
@@ -494,6 +540,12 @@
                         <div class="w-full">
                             <span class="recommendation-question uppercase text-[10px] tracking-widest">Question ${i+1}</span>
                             <p class="text-white font-bold text-lg leading-relaxed mb-4">${m.question}</p>
+                            
+                            <div class="mb-4 p-5 rounded-xl bg-white/5 border border-white/5">
+                                <p class="text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2">Your Answer</p>
+                                <p class="text-slate-400 text-sm leading-relaxed">${m.user_answer || 'No answer detected.'}</p>
+                            </div>
+
                             <div class="ideal-response-box">
                                 <p class="text-[10px] font-black text-sky-400 uppercase tracking-widest mb-2">Ideal Response</p>
                                 <p class="text-slate-300 text-sm leading-relaxed italic">${m.ideal_answer}</p>
@@ -521,64 +573,81 @@
             document.getElementById('feedbackText').innerText = "Full intelligence analysis complete. Performance vectors indicate " + (lastResult.technical_score > 80 ? "high enterprise readiness." : "growth opportunities in technical depth.");
 
             // Skills Matrix
-            const skillsRaw = typeof lastResult.skills_json === 'string' ? JSON.parse(lastResult.skills_json) : (lastResult.skills_json || [0,0,0,0,0]);
-            const skills = skillsRaw.map(s => parseInt(s) || 0);
-            const labels = ["System Design", "Problem Solving", "Clarity", "Confidence", "Relevance"];
-            const colors = ["indigo", "blue", "cyan", "emerald", "violet"];
-            
-            document.getElementById('skillsMatrix').innerHTML = labels.map((l, i) => `
-                <div class="space-y-2">
-                    <div class="flex justify-between text-[10px] font-black uppercase tracking-widest">
-                        <span class="text-slate-200">${l}</span>
-                        <span class="text-white">${skills[i]}%</span>
-                    </div>
-                    <div class="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
-                        <div class="h-full bg-${colors[i]}-500 shadow-[0_0_10px_rgba(99,102,241,0.5)] transition-all duration-1000" style="width: ${skills[i]}%"></div>
-                    </div>
-                </div>
-            `).join('');
+            const skills = lastResult.skills || lastResult.skills_json || [0,0,0,0,0];
+            const safeSetSkill = (id, barId, value) => {
+                const textEl = document.getElementById(id);
+                const barEl = document.getElementById(barId);
+                const score = parseInt(value) || 0;
+                if (textEl) textEl.innerText = `${score}%`;
+                if (barEl) barEl.style.width = `${score}%`;
+            };
 
-            // Progress Chart
-            new Chart(document.getElementById('progressChart'), {
-                type: 'line',
-                data: {
-                    labels: userTrends.map((_, i) => `S-${i+1}`),
-                    datasets: [
-                        {
-                            label: 'Your Technical Accuracy',
-                            data: userTrends.map(h => h.technical_score),
+            safeSetSkill('skill-design', 'bar-design', skills[0]);
+            safeSetSkill('skill-problem', 'bar-problem', skills[1]);
+            safeSetSkill('skill-clarity', 'bar-clarity', skills[2]);
+            safeSetSkill('skill-confidence', 'bar-confidence', skills[3]);
+            safeSetSkill('skill-relevance', 'bar-relevance', skills[4]);
+
+            // Growth Trajectory Data (Technical Scores)
+            loadGrowthChart();
+        };
+
+        async function loadGrowthChart() {
+            try {
+                const authToken = localStorage.getItem('auth_token');
+                const authUser = JSON.parse(localStorage.getItem('auth_user'));
+                const urlParams = new URLSearchParams(window.location.search);
+                const targetId = urlParams.get('user_id') || authUser.id;
+                
+                const res = await fetch(`${API_BASE}/api/user/trends?user_id=${targetId}`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                const data = await res.json();
+
+                if (!data.user_trends || data.user_trends.length === 0) {
+                    const ctx = document.getElementById('growthChart');
+                    if (ctx) ctx.parentElement.innerHTML = "<p class='text-slate-500 text-xs italic mt-4'>Not enough data to show trajectory yet.</p>";
+                    return;
+                }
+
+                // Reverse to show oldest to newest (left to right)
+                const trends = [...data.user_trends].reverse(); 
+                const scores = trends.map(t => t.technical_score);
+                const labels = scores.map((_, i) => `S-${i + 1}`);
+
+                const ctx = document.getElementById('growthChart');
+                if (!ctx) return;
+
+                new Chart(ctx.getContext('2d'), {
+                    type: 'line',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: 'Technical Accuracy',
+                            data: scores,
                             borderColor: '#6366f1',
-                            backgroundColor: 'rgba(99, 102, 241, 0.1)',
+                            backgroundColor: 'rgba(99, 102, 241, 0.2)',
                             fill: true,
                             tension: 0.4
-                        },
-                        {
-                            label: 'Community Average',
-                            data: userTrends.map(() => communityAvg.tech),
-                            borderColor: '#94a3b8',
-                            borderDash: [5, 5],
-                            pointRadius: 0,
-                            fill: false,
-                            tension: 0
-                        }
-                    ]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: { 
-                        legend: { 
-                            display: true,
-                            labels: { color: '#94a3b8', boxWidth: 10, font: { size: 10, weight: 'bold' } }
-                        } 
+                        }]
                     },
-                    scales: {
-                        y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#64748b' } },
-                        x: { grid: { display: false }, ticks: { color: '#64748b' } }
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        animation: false, // CRITICAL for PDF export
+                        plugins: {
+                            legend: { labels: { color: '#94a3b8' } }
+                        },
+                        scales: {
+                            y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#64748b' } },
+                            x: { grid: { display: false }, ticks: { color: '#64748b' } }
+                        }
                     }
-                }
-            });
-        };
+                });
+            } catch (err) {
+                console.error("Failed to load growth chart:", err);
+            }
+        }
     </script>
 </body>
 </html>

@@ -25,7 +25,10 @@
         // Auth Check & RBAC
         const authUser = JSON.parse(localStorage.getItem('auth_user'));
         if (!authUser) window.location.href = 'login.html';
-        if (authUser.role !== 'super_admin' && authUser.role !== 'org_admin' && authUser.subscription_tier !== 'enterprise') {
+        
+        const hasAdminAccess = ['admin', 'super_admin', 'org_admin'].includes(authUser.role) || authUser.subscription_tier === 'enterprise';
+        
+        if (!hasAdminAccess) {
             alert("Enterprise Access Required. Please upgrade your subscription.");
             window.location.href = 'dashboard.html';
         }
@@ -235,9 +238,10 @@
                         <table class="w-full text-left text-xs text-slate-400">
                             <thead class="bg-slate-900/50 text-[10px] uppercase font-black tracking-widest text-slate-500">
                                 <tr>
+                                    <th class="px-10 py-6">ID</th>
                                     <th class="px-10 py-6">Role</th>
-                                    <th class="px-10 py-6">Difficulty</th>
                                     <th class="px-10 py-6">Question</th>
+                                    <th class="px-10 py-6">Level</th>
                                     <th class="px-10 py-6 text-right">Action</th>
                                 </tr>
                             </thead>
@@ -478,17 +482,16 @@
 
         async function fetchQuestions() {
             try {
-                const { page, limit, search, vertical, difficulty } = state.q;
-                const params = new URLSearchParams({ page, limit, search, vertical, difficulty });
-                const res = await fetch(`${API_BASE}/api/admin/questions?${params}`, {
+                const res = await fetch(`${API_BASE}/api/admin/questions`, {
                     headers: { 'Authorization': `Bearer ${auth_token}` }
                 });
-                const { data, total, pages } = await res.json();
+                const data = await res.json();
                 
                 renderQuestions(data);
-                document.getElementById('qPaginationInfo').innerText = `Page ${page} of ${pages || 1}`;
-                document.getElementById('qPrevPage').disabled = page <= 1;
-                document.getElementById('qNextPage').disabled = page >= pages;
+                
+                // Hide pagination since backend returns flat array for now
+                const paginationContainer = document.getElementById('qPaginationInfo')?.parentElement;
+                if (paginationContainer) paginationContainer.style.display = 'none';
             } catch (e) { console.error("Question Fetch Error:", e); }
         }
 
@@ -581,15 +584,16 @@
         function renderQuestions(questions) {
             const tbody = document.getElementById('q-list');
             if(!questions || questions.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="4" class="p-10 text-center text-slate-600 uppercase tracking-widest text-[10px] font-black">No active bank entries</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="5" class="p-10 text-center text-slate-600 uppercase tracking-widest text-[10px] font-black">No active bank entries</td></tr>';
                 return;
             }
 
             tbody.innerHTML = questions.map(q => `
                 <tr class="glass-hover transition-colors">
-                    <td class="px-10 py-6 font-bold text-white">${q.role || q.vertical}</td>
-                    <td class="px-10 py-6"><span class="px-3 py-1 bg-white/5 rounded-full text-[10px] font-black border border-white/10 uppercase">${q.difficulty_level || q.difficulty}</span></td>
-                    <td class="px-10 py-6 text-slate-500 italic font-mono text-[11px] line-clamp-1">${q.question_text}</td>
+                    <td class="px-10 py-6 text-slate-500 font-mono text-[11px] uppercase">${q.id}</td>
+                    <td class="px-10 py-6 font-bold text-white">${q.role || q.vertical || 'General'}</td>
+                    <td class="px-10 py-6 text-slate-300 font-medium">${q.question_text}</td>
+                    <td class="px-10 py-6"><span class="px-3 py-1 bg-white/5 rounded-full text-[10px] font-black border border-white/10 uppercase">${q.difficulty_level || q.difficulty || 'Mid'}</span></td>
                     <td class="px-10 py-6 text-right flex justify-end gap-3">
                         <button onclick="deleteQuestion(${q.id})" class="text-rose-500/50 hover:text-rose-500 transition-colors"><i class="fa-solid fa-trash-can"></i></button>
                     </td>

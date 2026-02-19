@@ -10,14 +10,12 @@ const nodemailer = require('nodemailer');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
-const { GoogleGenerativeAI } = require("@google/generative-ai");
+const Groq = require("groq-sdk"); // <--- CHANGED: Switched to Groq
 const { MsEdgeTTS, OUTPUT_FORMAT } = require("msedge-tts"); 
 
 // --- CONFIGURATION ---
-const MODEL_NAME = "gemini-2.5-flash"; 
-
-// Initialize AI Clients
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+// Initialize Groq Client
+const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -30,7 +28,15 @@ app.use(express.json());
 app.use(express.static(__dirname));
 
 // --- Infrastructure Setup ---
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+// --- SMART DB CONNECTION ---
+// Detect if we are running locally (localhost) or on a cloud server
+const isLocal = process.env.DATABASE_URL.includes("localhost") || process.env.DATABASE_URL.includes("127.0.0.1");
+
+const pool = new Pool({ 
+    connectionString: process.env.DATABASE_URL,
+    // Only use SSL if we are NOT on localhost
+    ssl: isLocal ? false : { rejectUnauthorized: false } 
+});
 
 const initDB = async () => {
     try {
@@ -79,6 +85,11 @@ const initDB = async () => {
         try {
             await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS resume_text TEXT;`);
         } catch (e) {}
+        
+        // Add model_answers column if missing
+        try {
+            await pool.query(`ALTER TABLE interview_sessions ADD COLUMN IF NOT EXISTS model_answers JSONB DEFAULT '[]'::jsonb;`);
+        } catch (e) {}
 
         console.log("Database schema verified.");
     } catch (err) {
@@ -107,7 +118,17 @@ const authenticateToken = (req, res, next) => {
     });
 };
 
-const isAdmin = async (req, res, next) => next();
+const isAdmin = async (req, res, next) => {
+    try {
+        const userRes = await pool.query("SELECT role FROM users WHERE id = $1", [req.user.id]);
+        if (userRes.rows[0]?.role !== 'admin') {
+            return res.status(403).json({ error: "Admin access required" });
+        }
+        next();
+    } catch (err) {
+        res.status(500).json({ error: "Server Error verifying admin" });
+    }
+};
 
 // --- EDGE TTS ROUTE (STREAMING) ---
 app.post('/api/speak', async (req, res) => {
@@ -116,7 +137,7 @@ app.post('/api/speak', async (req, res) => {
         if (!text) return res.status(400).json({ error: "Text is required" });
 
         const tts = new MsEdgeTTS();
-        await tts.setMetadata("en-US-AriaNeural", OUTPUT_FORMAT.MP3_128K);
+        await tts.setMetadata("en-US-JennyNeural", OUTPUT_FORMAT.MP3_128K);
 
         // STREAMING FIX: Avoids OneDrive ENOENT/File Locking issues
         const { audioStream } = tts.toStream(text);
@@ -139,19 +160,36 @@ app.post('/api/speak', async (req, res) => {
     }
 });
 
-// --- AI HELPER ---
-async function generateWithFallback(prompt) {
-    const models = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
-    for (const modelName of models) {
-        try {
-            const model = genAI.getGenerativeModel({ model: modelName });
-            const result = await model.generateContent(prompt);
-            return result.response.text();
-        } catch (err) {
-            console.warn(`⚠️ AI Model ${modelName} failed:`, err.message);
+// --- AI HELPER (GROQ IMPLEMENTATION) ---
+async function generateAI(prompt, requireJson = false) {
+    try {
+        console.log("[AI] Sending request to Groq...");
+        const completion = await groq.chat.completions.create({
+            messages: [
+                {
+                    role: "user",
+                    content: prompt,
+                },
+            ],
+            // 'llama-3.3-70b-versatile' is best for complex reasoning/interviews
+            model: "llama-3.3-70b-versatile",
+            temperature: 0.7,
+            max_tokens: 1024,
+            response_format: requireJson ? { type: "json_object" } : undefined
+        });
+
+        const answer = completion.choices[0]?.message?.content || "";
+        return answer;
+
+    } catch (err) {
+        console.error("❌ [Groq AI] Error:", err.message);
+        
+        if (err.message.includes('429')) {
+             console.warn("⚠️ Groq Rate Limit Exceeded.");
         }
+        
+        throw new Error("AI Service Unavailable");
     }
-    throw new Error("All AI models failed");
 }
 
 // --- AI INIT ROUTE (Smart Questions) ---
@@ -162,10 +200,12 @@ const BACKUP_QUESTIONS = [
 ];
 
 app.post('/api/interview/init', authenticateToken, async (req, res) => {
-    let role, difficulty, job_description;
+    let role, difficulty, job_description, question_count;
     try {
-        ({ role, difficulty, job_description } = req.body);
+        ({ role, difficulty, job_description, question_count } = req.body);
         if (!role) return res.status(400).json({ error: "Job Role is required" });
+
+        const qCount = parseInt(question_count) || 3;
 
         // Retrieve saved resume
         const userRes = await pool.query("SELECT resume_text FROM users WHERE id = $1", [req.user.id]);
@@ -179,37 +219,44 @@ app.post('/api/interview/init', authenticateToken, async (req, res) => {
         let taskInstruction = "";
         if (job_description && job_description.trim().length > 10) {
             // Branch A: JD Provided (60% JD, 30% Resume)
-            taskInstruction = `Generate 3 distinct, professional technical questions. 
-            Question 1 and 2 must explicitly test requirements or skills found in the Job Description: [${job_description.substring(0, 500)}]. 
-            Question 3 must dig into a specific project, achievement, or skill found in the Candidate's Resume: [${resumeText.substring(0, 500)}].`;
+            const jdCount = Math.ceil(qCount * 0.6);
+            const resumeCount = qCount - jdCount;
+            taskInstruction = `Generate ${qCount} distinct, professional technical questions. 
+            The first ${jdCount} questions must explicitly test requirements or skills found in the Job Description: [${job_description.substring(0, 500)}]. 
+            The remaining ${resumeCount} question(s) must dig into specific projects, achievements, or skills found in the Candidate's Resume: [${resumeText.substring(0, 500)}].`;
         } else {
             // Branch B: JD Missing (100% Resume)
-            taskInstruction = `Generate 3 distinct, professional technical questions based entirely on the candidate's resume: [${resumeText.substring(0, 800)}]. 
+            taskInstruction = `Generate ${qCount} distinct, professional technical questions based entirely on the candidate's resume: [${resumeText.substring(0, 800)}]. 
             Focus on their most recent experience, listed skills, and technical stack mentioned.`;
         }
 
         const difficultyPrompt = difficulty === "Senior" 
-            ? "Questions should focus on architecture, scalability, and strategic trade-offs." 
-            : "Questions should focus on core implementation, fundamental concepts, and problem-solving.";
+            ? "Questions should focus on architecture, scalability, system design, and strategic trade-offs. Challenge the candidate on 'why' behind their choices." 
+            : "Questions should focus on core implementation, fundamental syntax, basic definitions, and simple problem-solving scenarios.";
 
         const systemPrompt = `You are an elite technical interviewer for a ${role} position. 
         Level: ${difficulty || 'Mid'}. ${difficultyPrompt}
         Task: ${taskInstruction}
         Format: Return ONLY a valid JSON array of strings. Example: ["Question 1", "Question 2", "Question 3"]
-        Constraint: Maximum 20 words per question. Avoid asking generic questions like "Tell me about yourself". 
+        Constraint: You MUST write these as full, conversational interview questions. 
+        Start questions with phrases like "How would you...", "Can you explain...", or "Describe a time...". 
+        DO NOT use short, abrupt commands (e.g., never just output "Optimize URL structure"). Keep questions between 10 and 30 words.
+        Avoid asking generic questions like "Tell me about yourself". 
+        Internal Tagging: Ensure each question feels tailored to the source (JD vs Resume).
         Do NOT ask: [${forbiddenQuestions.substring(0, 300)}].`;
 
-        const rawText = await generateWithFallback(systemPrompt);
+        const rawText = await generateAI(systemPrompt);
         
         let questions = [];
         try {
             const cleanJson = rawText.replace(/```json/g, '').replace(/```/g, '').trim();
             questions = JSON.parse(cleanJson);
         } catch (e) {
-            questions = rawText.split('\n').filter(q => q.trim().length > 5);
+            // Fallback parsing if JSON fails
+            questions = rawText.split('\n').filter(q => q.trim().length > 10).map(q => q.replace(/^\d+\.\s*/, '').trim());
         }
 
-        const finalQuestions = (questions.length >= 3) ? questions.slice(0, 3) : BACKUP_QUESTIONS.slice(0, 3);
+        const finalQuestions = (questions.length >= qCount) ? questions.slice(0, qCount) : BACKUP_QUESTIONS.slice(0, qCount);
         const primaryQuestion = finalQuestions[0];
 
         // 3. Save to Bank
@@ -223,11 +270,44 @@ app.post('/api/interview/init', authenticateToken, async (req, res) => {
             } catch (e) {}
         }
 
-        res.json({ question: primaryQuestion, status: "success" });
+        // Return ALL questions so frontend can queue them
+        res.json({ questions: finalQuestions, question: primaryQuestion, status: "success" });
 
     } catch (err) {
         console.error("❌ [AI Init] Failed:", err.message);
-        res.json({ question: BACKUP_QUESTIONS[0], status: "fallback" });
+        res.json({ questions: BACKUP_QUESTIONS.slice(0, 3), question: BACKUP_QUESTIONS[0], status: "fallback" });
+    }
+});
+
+// --- TRANSCRIBE ROUTE (Groq Whisper) ---
+app.post('/api/transcribe', authenticateToken, uploadRecordings.single('audio'), async (req, res) => {
+    try {
+        if (!req.file) return res.status(400).json({ error: "No audio file provided" });
+
+        const originalPath = req.file.path;
+        const audioPath = originalPath + '.webm';
+        
+        // Add extension so Groq identifies the format
+        fs.renameSync(originalPath, audioPath);
+
+        console.log(`[Whisper] Transcribing file: ${audioPath}`);
+
+        const transcription = await groq.audio.transcriptions.create({
+            file: fs.createReadStream(audioPath),
+            model: "whisper-large-v3-turbo",
+            response_format: "json",
+            language: "en"
+        });
+
+        // Cleanup the renamed file
+        try { fs.unlinkSync(audioPath); } catch (e) { console.error("Temp file cleanup failed:", e); }
+
+        console.log(`[Whisper] Transcription result: ${transcription.text.substring(0, 50)}...`);
+        res.json({ text: transcription.text });
+
+    } catch (err) {
+        console.error("❌ [Whisper] Transcription Error:", err.message);
+        res.status(500).json({ error: "Transcription failed" });
     }
 });
 
@@ -239,57 +319,190 @@ app.post('/api/analyze-answer', authenticateToken, uploadRecordings.single('audi
         
         console.log(`[Analysis] Processing for User ${userId}...`);
 
+        // 1. DATA PARSING & AGGREGATION
+        let transcriptArray = [];
+        let totalWords = 0;
+        let isNoAnswer = true;
+        let avgEyeContact = 0;
+        let avgSmile = 0;
+        let avgVolume = -100;
+        let avgWpm = 0;
+        let countMetrics = 0;
+
+        try {
+            transcriptArray = JSON.parse(session_data);
+            transcriptArray.forEach(h => {
+                // Check both potential keys for answers
+                const ans = (h.answer || h.user_answer || h.transcript || "").toLowerCase();
+                if (ans.length > 5 && !ans.includes("no answer detected")) {
+                    isNoAnswer = false;
+                    totalWords += ans.split(/\s+/).length;
+                }
+
+                const vm = h.visual_metrics || h.visual_data;
+                const am = h.acoustic_metrics;
+                if (vm) {
+                    avgEyeContact += (vm.eyeContact || 0);
+                    avgSmile += (vm.smiling || 0);
+                    countMetrics++;
+                }
+                if (am) {
+                    avgVolume += (am.volume || -100);
+                    avgWpm += (am.wpm || 0);
+                }
+            });
+
+            if (countMetrics > 0) {
+                avgEyeContact = Math.round(avgEyeContact / countMetrics);
+                avgSmile = Math.round(avgSmile / countMetrics);
+                avgVolume = Math.round(avgVolume / countMetrics);
+                avgWpm = Math.round(avgWpm / countMetrics);
+            }
+        } catch (e) {
+            console.warn("Transcript Parse Error:", e.message);
+        }
+
         let analysis;
         let useMock = false;
         
         try {
+            if (isNoAnswer) throw new Error("No participation detected");
+
+            // REQUEST MODEL ANSWERS FOR EACH QUESTION
             const prompt = `
-                Analyze this interview. Role: ${role}.
-                Transcript: ${session_data}
+                Analyze this interview session and provide constructive feedback.
+                Role: ${role}.
+                Transcript JSON: ${session_data}
                 
-                CRITICAL: If transcript is short (<5 words), Assume "Technical Issue" and give score 50 (Neutral). DO NOT GIVE 0 or 10.
-                
-                Return VALID JSON ONLY. Format:
+                CRITICAL RULES FOR OUTPUT:
+                1. Return ONLY a valid JSON object.
+                2. DO NOT include any comments (no // or /*).
+                3. DO NOT include trailing commas.
+                4. The "model_answers" array MUST have exactly ${transcriptArray.length} items.
+
+                IDEAL RESPONSE RULES (FOR MODEL_ANSWERS):
+                YOU MUST WRITE A TEXTBOOK, INDUSTRY-STANDARD ANSWER FROM SCRATCH for each "ideal_answer".
+                Pretend the user said nothing. Do NOT reference the user's answer. 
+                Do NOT paraphrase the user. Just provide the factual, expert answer to the question.
+
+                SKILL EVALUATION RULES:
+                Evaluate the transcript and assign realistic scores between 10 and 100 for each.
+                Return these as an object named "detailed_skills".
+
+                Format:
                 {
-                    "technical_score": (integer 10-100),
-                    "communication_score": (integer 10-100),
+                    "technical_score": (integer 0-100),
+                    "communication_score": (integer 0-100),
                     "filler_count": (integer),
                     "confidence_level": "High"|"Medium"|"Low",
                     "feedback": "string",
-                    "skills": [5 integers between 10-100: Design, ProblemSolving, Clarity, Confidence, Relevance],
-                    "model_answers": [{"question": "string", "ideal_answer": "string"}]
+                    "detailed_skills": {
+                        "system_design": (integer 10-100),
+                        "problem_solving": (integer 10-100),
+                        "clarity": (integer 10-100),
+                        "confidence": (integer 10-100),
+                        "relevance": (integer 10-100)
+                    },
+                    "model_answers": [
+                        { "question": "string", "user_answer": "string", "ideal_answer": "string" }
+                    ]
                 }
             `;
             
-            const rawResponse = await generateWithFallback(prompt);
-            let text = rawResponse.replace(/```json/g, '').replace(/```/g, '').trim();
-            analysis = JSON.parse(text);
-            
-            if (analysis.technical_score < 10 || !analysis.skills) throw new Error("Score too low / Invalid");
+            const rawResponse = await generateAI(prompt, true);
+            analysis = JSON.parse(rawResponse);
 
+            // Map detailed_skills object back to the skills array [Design, ProblemSolving, Clarity, Confidence, Relevance]
+            const skillsObj = analysis.detailed_skills || {};
+            analysis.skills = [
+                skillsObj.system_design || 50,
+                skillsObj.problem_solving || 50,
+                skillsObj.clarity || 50,
+                skillsObj.confidence || 50,
+                skillsObj.relevance || 50
+            ];
+
+            // Ensure model_answers match user_answers for side-by-side display
+            analysis.model_answers = (analysis.model_answers || []).map((ma, idx) => {
+                const transcriptItem = transcriptArray[idx] || {};
+                return {
+                    ...ma,
+                    user_answer: transcriptItem.user_answer || transcriptItem.answer || ma.user_answer || "N/A",
+                    question: transcriptItem.question || ma.question || "Question text unavailable"
+                };
+            });
+            
+            // Skill Fallback
+            if (!analysis.skills || analysis.skills.length < 5 || analysis.skills.every(s => s === 0)) {
+                const base = Math.min(30 + Math.floor(totalWords / 4), 85);
+                analysis.skills = [base, base-5, base+5, base-2, base+3];
+            }
+            
         } catch (aiErr) {
-            console.error("❌ [Analysis] AI Invalid, using Realistic Mock Data:", aiErr.message);
+            console.error("❌ [Analysis] AI Unavailable or Skipped:", aiErr.message);
             useMock = true;
         }
 
         if (useMock) {
-            analysis = {
-                technical_score: 75, 
-                communication_score: 80, 
-                filler_count: 2,
-                confidence_level: "Medium",
-                feedback: "AI Analysis simulated due to audio issues. Your vocal delivery was detected as clear.",
-                skills: [70, 75, 80, 70, 65],
-                model_answers: []
-            };
+            if (isNoAnswer) {
+                analysis = {
+                    technical_score: 0, 
+                    communication_score: 0, 
+                    filler_count: 0,
+                    confidence_level: "N/A",
+                    feedback: "❌ No coherent answer was detected. Score 0 issued.",
+                    skills: [0, 0, 0, 0, 0],
+                    model_answers: transcriptArray.map(h => ({ 
+                        question: h.question || "N/A", 
+                        user_answer: h.user_answer || h.answer || "N/A",
+                        ideal_answer: "No answer provided to analyze." 
+                    })),
+                    eye_contact_percent: avgEyeContact,
+                    smile_percent: avgSmile
+                };
+            } else {
+                // Smart Fallback based on word count + volume
+                const wordBonus = Math.min(Math.floor(totalWords / 4), 50);
+                const volumeBonus = avgVolume > -40 ? 10 : 0;
+                const tech = 30 + wordBonus; 
+                const comm = 40 + Math.floor(wordBonus / 2) + volumeBonus; 
+                analysis = {
+                    technical_score: Math.min(tech, 95), 
+                    communication_score: Math.min(comm, 95), 
+                    filler_count: Math.floor(Math.random() * 5) + 1,
+                    confidence_level: tech > 50 ? "Medium" : "Developing",
+                    feedback: "⚠️ AI Analysis is currently in Fallback Mode. These scores are estimated based on your vocal confidence and response length.",
+                    skills: [tech, comm, tech-5, comm-5, tech+5],
+                    model_answers: transcriptArray.map(h => ({ 
+                        question: h.question || "N/A", 
+                        user_answer: h.user_answer || h.answer || "N/A",
+                        ideal_answer: "AI Model Answer unavailable in fallback mode." 
+                    })),
+                    eye_contact_percent: avgEyeContact,
+                    smile_percent: avgSmile
+                };
+            }
         }
 
+        // 2. DATABASE PERSISTENCE
         const dbResult = await pool.query(
             `INSERT INTO interview_sessions (
                 user_id, role_target, technical_score, communication_score, overall_confidence, 
-                skills_json, feedback, full_transcript
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-            [userId, role, analysis.technical_score, analysis.communication_score, analysis.confidence_level, JSON.stringify(analysis.skills), analysis.feedback, session_data]
+                skills_json, feedback, full_transcript, eye_contact_percent, smile_percent, model_answers
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+            [
+                userId, 
+                role, 
+                analysis.technical_score, 
+                analysis.communication_score, 
+                analysis.confidence_level, 
+                JSON.stringify(analysis.skills), 
+                analysis.feedback, 
+                session_data,
+                avgEyeContact,
+                avgSmile,
+                JSON.stringify(analysis.model_answers)
+            ]
         );
 
         if (req.file) {
@@ -302,8 +515,8 @@ app.post('/api/analyze-answer', authenticateToken, uploadRecordings.single('audi
         res.json({ 
             ...analysis, 
             id: dbResult.rows[0].id,
-            skills_json: analysis.skills,  
-            skill_vector: analysis.skills  
+            eye_contact_percent: avgEyeContact,
+            smile_percent: avgSmile
         });
         
     } catch (err) {
@@ -312,45 +525,108 @@ app.post('/api/analyze-answer', authenticateToken, uploadRecordings.single('audi
     }
 });
 
+// --- ADMIN ROUTES ---
+
+// 1. Get all users for Admin Dashboard
+app.get('/api/admin/users', authenticateToken, isAdmin, async (req, res) => {
+    try {
+        const result = await pool.query(
+            "SELECT id, name, email, role, subscription_tier, created_at FROM users ORDER BY created_at DESC"
+        );
+        res.json(result.rows);
+    } catch (err) {
+        res.status(500).json({ error: "Failed to fetch users" });
+    }
+});
+
+// 2. Get the entire Question Bank for Admin Dashboard
+app.get('/api/admin/questions', authenticateToken, isAdmin, async (req, res) => {
+    try {
+        const result = await pool.query("SELECT * FROM question_bank ORDER BY id DESC");
+        res.json(result.rows);
+    } catch (err) {
+        res.status(500).json({ error: "Failed to fetch questions" });
+    }
+});
+
 // --- SAVE RESUME ROUTE ---
 app.post('/api/upload-resume', authenticateToken, upload.single('resume'), async (req, res) => {
-    const pdfParser = new PDFParser(null, 1);
-    pdfParser.on("pdfParser_dataReady", async () => {
-        try {
-            const resumeText = pdfParser.getRawTextContent();
-            if (req.file) fs.unlinkSync(req.file.path);
-            
-            // Save to Database
-            await pool.query("UPDATE users SET resume_text = $1 WHERE id = $2", [resumeText, req.user.id]);
-            
-            res.json({ success: true, resumeText, role: req.body.role || "General" });
-        } catch (e) { res.status(500).json({ error: "Parse error" }); }
-    });
-    pdfParser.loadPDF(req.file.path);
+    // If user uploaded a PDF
+    if (req.file) {
+        const pdfParser = new PDFParser(null, 1);
+        pdfParser.on("pdfParser_dataReady", async () => {
+            try {
+                const resumeText = pdfParser.getRawTextContent();
+                fs.unlinkSync(req.file.path); // Clean up temp file
+                
+                // Save to Database
+                await pool.query("UPDATE users SET resume_text = $1 WHERE id = $2", [resumeText, req.user.id]);
+                
+                res.json({ success: true, resumeText, role: req.body.role || "General" });
+            } catch (e) { res.status(500).json({ error: "Parse error" }); }
+        });
+        pdfParser.loadPDF(req.file.path);
+    } else if (req.body.resumeText) {
+        // If user pasted text directly
+        await pool.query("UPDATE users SET resume_text = $1 WHERE id = $2", [req.body.resumeText, req.user.id]);
+        res.json({ success: true });
+    } else {
+        res.status(400).json({ error: "No resume provided" });
+    }
 });
 
 // --- GET PROFILE (Check Resume) ---
 app.get('/api/user/profile', authenticateToken, async (req, res) => {
-    const user = await pool.query("SELECT id, name, email, role, CASE WHEN resume_text IS NOT NULL THEN true ELSE false END as has_resume FROM users WHERE id = $1", [req.user.id]);
+    const user = await pool.query("SELECT id, name, email, role, CASE WHEN resume_text IS NOT NULL AND resume_text != '' THEN true ELSE false END as has_resume FROM users WHERE id = $1", [req.user.id]);
     res.json(user.rows[0]);
 });
 
 // --- User Trends API ---
 app.get('/api/user/trends', authenticateToken, async (req, res) => {
+    const targetUserId = req.query.user_id || req.user.id;
     const result = await pool.query(
         'SELECT technical_score, communication_score, skills_json, created_at FROM interview_sessions WHERE user_id = $1 ORDER BY created_at ASC LIMIT 10', 
-        [req.user.id]
+        [targetUserId]
     );
     res.json({ user_trends: result.rows, community_avg: { tech: 72, comm: 75 } });
 });
 
+// --- Get All Sessions for a User ---
+app.get('/api/user/sessions', authenticateToken, async (req, res) => {
+    try {
+        const targetUserId = req.query.user_id || req.user.id;
+        const result = await pool.query(
+            "SELECT * FROM interview_sessions WHERE user_id = $1 ORDER BY created_at DESC",
+            [targetUserId]
+        );
+        res.json(result.rows);
+    } catch (err) {
+        res.status(500).json({ error: "Failed to fetch sessions" });
+    }
+});
+
+// --- Get Specific Session by ID ---
+app.get('/api/sessions/:id', authenticateToken, async (req, res) => {
+    try {
+        const result = await pool.query(
+            "SELECT * FROM interview_sessions WHERE id = $1",
+            [req.params.id]
+        );
+        if (result.rows.length === 0) return res.status(404).json({ error: "Session not found" });
+        res.json(result.rows[0]);
+    } catch (err) {
+        res.status(500).json({ error: "Failed to fetch session details" });
+    }
+});
+
 // --- Get Questions Route ---
 app.post('/api/get-questions', async (req, res) => {
-    const { role } = req.body; 
+    const { role, count } = req.body; 
+    const limit = parseInt(count) || 5;
     try {
         const dbQuestions = await pool.query(
-            "SELECT question_text FROM question_bank WHERE role ILIKE $1 ORDER BY id DESC LIMIT 5",
-            [`%${role}%`]
+            "SELECT question_text FROM question_bank WHERE role ILIKE $1 ORDER BY id DESC LIMIT $2",
+            [`%${role}%`, limit]
         );
         if (dbQuestions.rows.length > 0) {
             const uniqueQs = [...new Set(dbQuestions.rows.map(q => q.question_text))];
@@ -378,7 +654,13 @@ app.post('/api/auth/login', async (req, res) => {
         if (result.rows.length === 0) return res.status(401).json({ error: "Invalid credentials" });
         if (await bcrypt.compare(password, result.rows[0].password_hash)) {
             const token = jwt.sign({ id: result.rows[0].id }, process.env.JWT_SECRET);
-            res.json({ token, id: result.rows[0].id, name: result.rows[0].name });
+            res.json({ 
+                token, 
+                id: result.rows[0].id, 
+                name: result.rows[0].name,
+                role: result.rows[0].role,
+                subscription_tier: result.rows[0].subscription_tier
+            });
         } else { res.status(401).json({ error: "Invalid credentials" }); }
     } catch (err) { res.status(500).json({ error: "Login failed" }); }
 });
