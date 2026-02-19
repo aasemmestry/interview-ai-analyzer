@@ -553,27 +553,39 @@ app.get('/api/admin/questions', authenticateToken, isAdmin, async (req, res) => 
 // 3. Admin Analytics Endpoint
 app.get('/api/admin/analytics', authenticateToken, isAdmin, async (req, res) => {
     try {
-        // Basic stats
-        const statsRes = await pool.query(`
+        const userRes = await pool.query("SELECT role, org_id FROM users WHERE id = $1", [req.user.id]);
+        const { role, org_id: orgId } = userRes.rows[0];
+        const isGlobal = role === 'admin' || role === 'super_admin';
+
+        // 1. Basic stats
+        let statsQuery = `
             SELECT 
                 COUNT(*)::int as total_interviews,
                 COALESCE(AVG(technical_score), 0)::int as avg_tech,
                 COALESCE(AVG(communication_score), 0)::int as avg_comm
-            FROM interview_sessions
-        `);
+            FROM interview_sessions s
+        `;
+        if (!isGlobal) {
+            statsQuery += ` JOIN users u ON s.user_id = u.id WHERE u.org_id = $1`;
+        }
+        const statsRes = await pool.query(statsQuery, isGlobal ? [] : [orgId]);
 
-        // Vertical breakdown
-        const verticalRes = await pool.query(`
+        // 2. Vertical breakdown
+        let verticalQuery = `
             SELECT 
-                COALESCE(vertical_category, 'General') as vertical,
+                COALESCE(s.vertical_category, 'General') as vertical,
                 COUNT(*)::int as count,
-                AVG(technical_score)::int as avg_score
-            FROM interview_sessions
-            GROUP BY vertical_category
-        `);
+                AVG(s.technical_score)::int as avg_score
+            FROM interview_sessions s
+        `;
+        if (!isGlobal) {
+            verticalQuery += ` JOIN users u ON s.user_id = u.id WHERE u.org_id = $1`;
+        }
+        verticalQuery += ` GROUP BY s.vertical_category`;
+        const verticalRes = await pool.query(verticalQuery, isGlobal ? [] : [orgId]);
 
-        // Top Performers
-        const topPerformersRes = await pool.query(`
+        // 3. Top Performers
+        let topQuery = `
             SELECT 
                 u.name,
                 s.role_target,
@@ -581,11 +593,14 @@ app.get('/api/admin/analytics', authenticateToken, isAdmin, async (req, res) => 
                 s.communication_score
             FROM interview_sessions s
             JOIN users u ON s.user_id = u.id
-            ORDER BY (s.technical_score + s.communication_score) DESC
-            LIMIT 5
-        `);
+        `;
+        if (!isGlobal) {
+            topQuery += ` WHERE u.org_id = $1`;
+        }
+        topQuery += ` ORDER BY (s.technical_score + s.communication_score) DESC LIMIT 5`;
+        const topPerformersRes = await pool.query(topQuery, isGlobal ? [] : [orgId]);
 
-        // Extra metadata requested by admin.html
+        // Extra metadata
         const masterRefsRes = await pool.query("SELECT COUNT(*)::int FROM question_bank");
 
         res.json({
@@ -593,7 +608,7 @@ app.get('/api/admin/analytics', authenticateToken, isAdmin, async (req, res) => 
                 total_interviews: statsRes.rows[0].total_interviews,
                 avg_tech: statsRes.rows[0].avg_tech,
                 avg_comm: statsRes.rows[0].avg_comm,
-                platform_accuracy_index: 98, // Static or calculated index
+                platform_accuracy_index: 98,
                 master_references: masterRefsRes.rows[0].count
             },
             verticals: verticalRes.rows,
@@ -608,6 +623,10 @@ app.get('/api/admin/analytics', authenticateToken, isAdmin, async (req, res) => 
 // 4. Admin Sessions Endpoint with Pagination & Search
 app.get('/api/admin/sessions', authenticateToken, isAdmin, async (req, res) => {
     try {
+        const userRes = await pool.query("SELECT role, org_id FROM users WHERE id = $1", [req.user.id]);
+        const { role, org_id: orgId } = userRes.rows[0];
+        const isGlobal = role === 'admin' || role === 'super_admin';
+
         const page = parseInt(req.query.page) || 1;
         const limit = parseInt(req.query.limit) || 10;
         const search = req.query.search || '';
@@ -623,6 +642,13 @@ app.get('/api/admin/sessions', authenticateToken, isAdmin, async (req, res) => {
         let countQuery = `SELECT COUNT(*) FROM interview_sessions s JOIN users u ON s.user_id = u.id WHERE 1=1`;
         const params = [];
         let pIdx = 1;
+
+        if (!isGlobal) {
+            query += ` AND u.org_id = $${pIdx}`;
+            countQuery += ` AND u.org_id = $${pIdx}`;
+            params.push(orgId);
+            pIdx++;
+        }
 
         if (search) {
             query += ` AND (s.role_target ILIKE $${pIdx} OR u.name ILIKE $${pIdx})`;
@@ -665,8 +691,21 @@ app.get('/api/admin/sessions', authenticateToken, isAdmin, async (req, res) => {
 // 5. Org Stats Route
 app.get('/api/org/stats', authenticateToken, isAdmin, async (req, res) => {
     try {
-        const userRes = await pool.query("SELECT org_id FROM users WHERE id = $1", [req.user.id]);
-        const orgId = userRes.rows[0]?.org_id;
+        const userRes = await pool.query("SELECT role, org_id FROM users WHERE id = $1", [req.user.id]);
+        const { role, org_id: orgId } = userRes.rows[0];
+        const isGlobal = role === 'admin' || role === 'super_admin';
+
+        if (isGlobal) {
+            const statsRes = await pool.query(`
+                SELECT 
+                    (SELECT COUNT(*) FROM users)::int as total_students,
+                    (SELECT COUNT(*) FROM batches)::int as active_batches,
+                    COALESCE(AVG(technical_score), 0)::int as avg_batch_score,
+                    'Global Intelligence' as org_name
+                FROM interview_sessions
+            `);
+            return res.json(statsRes.rows[0]);
+        }
 
         if (!orgId) return res.json({ total_students: 0, active_batches: 0, avg_batch_score: 0 });
 
@@ -691,12 +730,11 @@ app.get('/api/org/stats', authenticateToken, isAdmin, async (req, res) => {
 // 6. Org Students Route
 app.get('/api/org/students', authenticateToken, isAdmin, async (req, res) => {
     try {
-        const userRes = await pool.query("SELECT org_id FROM users WHERE id = $1", [req.user.id]);
-        const orgId = userRes.rows[0]?.org_id;
+        const userRes = await pool.query("SELECT role, org_id FROM users WHERE id = $1", [req.user.id]);
+        const { role, org_id: orgId } = userRes.rows[0];
+        const isGlobal = role === 'admin' || role === 'super_admin';
 
-        if (!orgId) return res.json([]);
-
-        const result = await pool.query(`
+        let query = `
             SELECT 
                 u.id, u.name, u.email, u.created_at,
                 b.name as batch_name,
@@ -706,11 +744,21 @@ app.get('/api/org/students', authenticateToken, isAdmin, async (req, res) => {
             FROM users u
             LEFT JOIN batches b ON u.batch_id = b.id
             LEFT JOIN interview_sessions s ON u.id = s.user_id
-            WHERE u.org_id = $1
+        `;
+        const params = [];
+
+        if (!isGlobal) {
+            if (!orgId) return res.json([]);
+            query += ` WHERE u.org_id = $1`;
+            params.push(orgId);
+        }
+
+        query += `
             GROUP BY u.id, b.name
             ORDER BY u.created_at DESC
-        `, [orgId]);
+        `;
 
+        const result = await pool.query(query, params);
         res.json(result.rows);
     } catch (err) {
         console.error("Org Students Error:", err);
@@ -743,6 +791,10 @@ app.post('/api/org/batches', authenticateToken, isAdmin, async (req, res) => {
 // 8. Admin Settings (GET)
 app.get('/api/admin/settings', authenticateToken, isAdmin, async (req, res) => {
     try {
+        const userRes = await pool.query("SELECT role FROM users WHERE id = $1", [req.user.id]);
+        const role = userRes.rows[0]?.role;
+
+        // Optional: If you want to restrict settings view for org_admins in the future
         const result = await pool.query("SELECT key, value FROM app_settings");
         const settings = result.rows.reduce((acc, row) => {
             acc[row.key] = row.value;
