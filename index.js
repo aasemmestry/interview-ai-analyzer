@@ -294,11 +294,11 @@ app.post('/api/transcribe', authenticateToken, uploadRecordings.single('audio'),
 
         console.log(`[Whisper] Transcribing file: ${audioPath}`);
 
-        // Task 1: Add prompt for technical dictionary context
+        // Task 1: Forced Vocabulary for technical dictionary context
         const transcription = await groq.audio.transcriptions.create({
             file: fs.createReadStream(audioPath),
             model: "whisper-large-v3-turbo",
-            prompt: "Technical interview about SEO, digital marketing, backlinks, schema markup, canonical tags, SERP, and web development.",
+            prompt: "The following is a technical SEO interview. Keywords: SEMrush, Ahrefs, Moz, backlink, search engine optimization, Google Search Console, technical audit, canonical, robots.txt, schema markup, SERP, crawling, indexing, keyword research, core web vitals.",
             response_format: "json",
             language: "en"
         });
@@ -336,9 +336,10 @@ app.post('/api/analyze-answer', authenticateToken, uploadRecordings.single('audi
         try {
             transcriptArray = JSON.parse(session_data);
             transcriptArray.forEach(h => {
-                // Check both potential keys for answers
-                const ans = (h.answer || h.user_answer || h.transcript || "").toLowerCase();
-                if (ans.length > 5 && !ans.includes("no answer detected")) {
+                // Check all potential keys for answers and clean up whitespace
+                const ans = (h.answer || h.user_answer || h.transcript || "").trim().toLowerCase();
+                // Task 2: Ensure we detect any significant participation
+                if (ans.length > 3 && !ans.includes("no answer detected") && !ans.includes("silence") && !ans.includes("[noise]")) {
                     isNoAnswer = false;
                     totalWords += ans.split(/\s+/).length;
                 }
@@ -395,6 +396,9 @@ app.post('/api/analyze-answer', authenticateToken, uploadRecordings.single('audi
                 If the transcript is "backlinks", do not change it to "Backlinks". 
                 If the transcript is gibberish, keep it as gibberish.
                 This ensures the candidate sees exactly what the AI heard.
+
+                GRADING LENIENCY (IMPORTANT):
+                If the user's transcript contains phonetic errors for technical tools (e.g., "him rush" instead of "SEMrush"), recognize the intent and score based on the candidate's understanding of the concept. Do not penalize for minor transcription inaccuracies.
 
                 SKILL EVALUATION RULES:
                 Evaluate the transcript and assign realistic scores between 10 and 100 for each.
