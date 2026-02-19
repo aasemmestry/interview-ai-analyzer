@@ -68,7 +68,7 @@
         </div>
 
         <!-- Org Stats Grid -->
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
+        <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6 mb-12">
             <div class="glass-card p-8 rounded-[2rem] border-l-4 border-indigo-500">
                 <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Total Students</p>
                 <h2 id="totalStudents" class="text-4xl font-black text-white">0</h2>
@@ -80,6 +80,10 @@
             <div class="glass-card p-8 rounded-[2rem] border-l-4 border-blue-500">
                 <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Avg Technical Score</p>
                 <h2 id="avgBatchScore" class="text-4xl font-black text-white">0%</h2>
+            </div>
+            <div class="glass-card p-8 rounded-[2rem] border-l-4 border-rose-500">
+                <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Total Interviews</p>
+                <h2 id="totalInterviews" class="text-4xl font-black text-white">0</h2>
             </div>
         </div>
 
@@ -278,7 +282,40 @@
         </div>
     </div>
 
+    <!-- Batch Creation Modal -->
+    <div id="batchModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-xl z-50 flex items-center justify-center p-6">
+        <div class="glass-card w-full max-w-md rounded-[3rem] shadow-2xl overflow-hidden border border-white/10">
+            <div class="p-10 border-b border-white/10 flex justify-between items-center">
+                <h3 class="font-black text-xl text-white uppercase tracking-tight">Create New Batch</h3>
+                <button onclick="closeBatchModal()" class="text-slate-500 hover:text-white transition-colors">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+            <div class="p-10">
+                <form id="batchForm" class="space-y-6">
+                    <div>
+                        <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-3">Batch Name</label>
+                        <input type="text" id="batchName" placeholder="e.g. Winter 2024 - QA Engineering" class="w-full bg-slate-900/50 px-5 py-4 rounded-2xl border border-white/5 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-sm text-white" required>
+                    </div>
+                    
+                    <div id="inviteCodeResult" class="hidden p-6 bg-emerald-500/10 rounded-2xl border border-emerald-500/20 text-center">
+                        <p class="text-[10px] font-black text-emerald-500 uppercase tracking-widest mb-2">Invite Code Generated</p>
+                        <p id="generatedCode" class="text-3xl font-black text-white tracking-widest">XXXXXX</p>
+                        <p class="text-[10px] text-emerald-500/60 mt-2 uppercase font-bold">Share this with your students</p>
+                    </div>
+
+                    <button id="batchSubmitBtn" type="submit" class="w-full bg-indigo-600 text-white px-6 py-4 rounded-2xl font-black text-xs hover:bg-indigo-500 transition-all active:scale-95 uppercase tracking-widest">Generate Invite Code</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
     <script>
+        const safeSetText = (id, text) => {
+            const el = document.getElementById(id);
+            if (el) el.innerText = text;
+        };
+
         function logout() {
             localStorage.removeItem('auth_token');
             localStorage.removeItem('auth_user');
@@ -301,23 +338,23 @@
         window.onload = () => {
             if (authUser.role === 'org_admin') {
                 // Hide global settings for Org Admins
-                document.getElementById('questionModeControl').style.display = 'none';
-                document.getElementById('questionBankSection').style.display = 'none';
-                document.getElementById('activeBankSection').style.display = 'none';
-                document.getElementById('sessionArchiveSection').style.display = 'none';
-                document.getElementById('mainListsSection').className = "lg:col-span-3 flex flex-col gap-8"; // Expand list if others hidden
+                const modeControl = document.getElementById('questionModeControl');
+                const qBankSection = document.getElementById('questionBankSection');
+                const activeBank = document.getElementById('activeBankSection');
+                const sessionArchive = document.getElementById('sessionArchiveSection');
+                const mainLists = document.getElementById('mainListsSection');
+
+                if (modeControl) modeControl.style.display = 'none';
+                if (qBankSection) qBankSection.style.display = 'none';
+                if (activeBank) activeBank.style.display = 'none';
+                if (sessionArchive) sessionArchive.style.display = 'none';
+                if (mainLists) mainLists.className = "lg:col-span-3 flex flex-col gap-8"; 
                 
                 fetchOrgStats();
                 fetchStudents();
-            } else if (authUser.role === 'super_admin') {
+            } else if (authUser.role === 'super_admin' || authUser.role === 'admin') {
                 fetchOrgStats();
                 fetchStudents();
-                fetchStats();
-                fetchSessions();
-                fetchQuestions();
-                fetchSettings();
-            } else {
-                // Regular admin (legacy support)
                 fetchStats();
                 fetchSessions();
                 fetchQuestions();
@@ -333,12 +370,12 @@
                     headers: { 'Authorization': `Bearer ${auth_token}` }
                 });
                 const stats = await res.json();
-                document.getElementById('totalStudents').innerText = stats.total_students || 0;
-                document.getElementById('activeBatches').innerText = stats.active_batches || 0;
-                document.getElementById('avgBatchScore').innerText = `${Math.round(stats.avg_batch_score || 0)}%`;
+                safeSetText('totalStudents', stats.total_students || 0);
+                safeSetText('activeBatches', stats.active_batches || 0);
+                safeSetText('avgBatchScore', `${Math.round(stats.avg_batch_score || 0)}%`);
                 
                 if (stats.org_name) {
-                    document.getElementById('orgTitle').innerText = `${stats.org_name} | Performance Intelligence`;
+                    safeSetText('orgTitle', `${stats.org_name} | Performance Intelligence`);
                 }
             } catch (e) {}
         }
@@ -350,6 +387,7 @@
                 });
                 const students = await res.json();
                 const tbody = document.getElementById('student-list');
+                if (!tbody) return;
                 
                 if (students.length === 0) {
                     tbody.innerHTML = '<tr><td colspan="6" class="px-10 py-12 text-center text-slate-600 uppercase tracking-widest text-[10px] font-black">No students linked to your organization</td></tr>';
@@ -375,20 +413,27 @@
         }
 
         function showCreateBatch() {
-            document.getElementById('batchModal').classList.remove('hidden');
-            document.getElementById('inviteCodeResult').classList.add('hidden');
-            document.getElementById('batchSubmitBtn').classList.remove('hidden');
+            const modal = document.getElementById('batchModal');
+            if (modal) modal.classList.remove('hidden');
+            const result = document.getElementById('inviteCodeResult');
+            if (result) result.classList.add('hidden');
+            const btn = document.getElementById('batchSubmitBtn');
+            if (btn) btn.classList.remove('hidden');
         }
 
         function closeBatchModal() {
-            document.getElementById('batchModal').classList.add('hidden');
+            const modal = document.getElementById('batchModal');
+            if (modal) modal.classList.add('hidden');
         }
 
         function initBatchForm() {
             const form = document.getElementById('batchForm');
+            if (!form) return;
             form.onsubmit = async (e) => {
                 e.preventDefault();
-                const name = document.getElementById('batchName').value;
+                const nameEl = document.getElementById('batchName');
+                if (!nameEl) return;
+                const name = nameEl.value;
                 try {
                     const res = await fetch(`${API_BASE}/api/org/batches`, {
                         method: 'POST',
@@ -400,9 +445,11 @@
                     });
                     const data = await res.json();
                     if (res.ok) {
-                        document.getElementById('generatedCode').innerText = data.invite_code;
-                        document.getElementById('inviteCodeResult').classList.remove('hidden');
-                        document.getElementById('batchSubmitBtn').classList.add('hidden');
+                        safeSetText('generatedCode', data.invite_code);
+                        const result = document.getElementById('inviteCodeResult');
+                        if (result) result.classList.remove('hidden');
+                        const btn = document.getElementById('batchSubmitBtn');
+                        if (btn) btn.classList.add('hidden');
                         fetchOrgStats();
                     }
                 } catch (e) { alert("Failed to create batch"); }
@@ -436,6 +483,7 @@
         function updateModeUI(mode) {
             const curated = document.getElementById('modeCurated');
             const ai = document.getElementById('modeAI');
+            if (!curated || !ai) return;
             if (mode === 'curated') {
                 curated.className = "px-4 py-1.5 rounded-lg text-[10px] font-black transition-all bg-white text-black shadow-lg";
                 ai.className = "px-4 py-1.5 rounded-lg text-[10px] font-black transition-all text-slate-500 hover:text-slate-300";
@@ -452,15 +500,15 @@
                 });
                 const data = await res.json();
                 
-                document.getElementById('totalInterviews').innerText = data.stats.total_interviews;
-                document.getElementById('avgTech').innerText = `${data.stats.avg_tech}%`;
-                document.getElementById('avgComm').innerText = `${data.stats.avg_comm}%`;
-                document.getElementById('activeVerticals').innerText = data.verticals.length;
-                document.getElementById('platformAccuracy').innerText = `${data.stats.platform_accuracy_index}%`;
-                document.getElementById('masterRefs').innerText = data.stats.master_references;
+                safeSetText('totalInterviews', data.stats.total_interviews || 0);
+                safeSetText('avgTech', `${data.stats.avg_tech || 0}%`);
+                safeSetText('avgComm', `${data.stats.avg_comm || 0}%`);
+                safeSetText('activeVerticals', data.verticals ? data.verticals.length : 0);
+                safeSetText('platformAccuracy', `${data.stats.platform_accuracy_index || 0}%`);
+                safeSetText('masterRefs', data.stats.master_references || 0);
 
-                renderVerticalStats(data.verticals);
-                renderTopPerformers(data.top_performers);
+                renderVerticalStats(data.verticals || []);
+                renderTopPerformers(data.top_performers || []);
             } catch(e) { console.error("Stats Error:", e); }
         }
 

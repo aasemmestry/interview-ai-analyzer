@@ -121,7 +121,8 @@ const authenticateToken = (req, res, next) => {
 const isAdmin = async (req, res, next) => {
     try {
         const userRes = await pool.query("SELECT role FROM users WHERE id = $1", [req.user.id]);
-        if (userRes.rows[0]?.role !== 'admin') {
+        const role = userRes.rows[0]?.role;
+        if (!['admin', 'super_admin', 'org_admin'].includes(role)) {
             return res.status(403).json({ error: "Admin access required" });
         }
         next();
@@ -656,6 +657,116 @@ app.get('/api/admin/sessions', authenticateToken, isAdmin, async (req, res) => {
     } catch (err) {
         console.error("Admin Sessions Error:", err);
         res.status(500).json({ error: "Failed to fetch admin sessions" });
+    }
+});
+
+// --- NEW ADMIN/ORG ROUTES ---
+
+// 5. Org Stats Route
+app.get('/api/org/stats', authenticateToken, isAdmin, async (req, res) => {
+    try {
+        const userRes = await pool.query("SELECT org_id FROM users WHERE id = $1", [req.user.id]);
+        const orgId = userRes.rows[0]?.org_id;
+
+        if (!orgId) return res.json({ total_students: 0, active_batches: 0, avg_batch_score: 0 });
+
+        const statsRes = await pool.query(`
+            SELECT 
+                (SELECT COUNT(*) FROM users WHERE org_id = $1)::int as total_students,
+                (SELECT COUNT(*) FROM batches WHERE org_id = $1)::int as active_batches,
+                COALESCE(AVG(s.technical_score), 0)::int as avg_batch_score,
+                (SELECT name FROM organizations WHERE id = $1) as org_name
+            FROM users u
+            JOIN interview_sessions s ON u.id = s.user_id
+            WHERE u.org_id = $1
+        `, [orgId]);
+
+        res.json(statsRes.rows[0]);
+    } catch (err) {
+        console.error("Org Stats Error:", err);
+        res.status(500).json({ error: "Failed to fetch org stats" });
+    }
+});
+
+// 6. Org Students Route
+app.get('/api/org/students', authenticateToken, isAdmin, async (req, res) => {
+    try {
+        const userRes = await pool.query("SELECT org_id FROM users WHERE id = $1", [req.user.id]);
+        const orgId = userRes.rows[0]?.org_id;
+
+        if (!orgId) return res.json([]);
+
+        const result = await pool.query(`
+            SELECT 
+                u.id, u.name, u.email, u.created_at,
+                b.name as batch_name,
+                COUNT(s.id)::int as sessions_count,
+                COALESCE(AVG(s.technical_score), 0)::int as avg_tech,
+                MAX(s.created_at) as last_active
+            FROM users u
+            LEFT JOIN batches b ON u.batch_id = b.id
+            LEFT JOIN interview_sessions s ON u.id = s.user_id
+            WHERE u.org_id = $1
+            GROUP BY u.id, b.name
+            ORDER BY u.created_at DESC
+        `, [orgId]);
+
+        res.json(result.rows);
+    } catch (err) {
+        console.error("Org Students Error:", err);
+        res.status(500).json({ error: "Failed to fetch org students" });
+    }
+});
+
+// 7. Create Batch Route
+app.post('/api/org/batches', authenticateToken, isAdmin, async (req, res) => {
+    try {
+        const { name } = req.body;
+        const userRes = await pool.query("SELECT org_id FROM users WHERE id = $1", [req.user.id]);
+        const orgId = userRes.rows[0]?.org_id;
+
+        if (!orgId) return res.status(403).json({ error: "No organization associated" });
+
+        const inviteCode = Math.random().toString(36).substring(2, 8).toUpperCase();
+        const result = await pool.query(
+            "INSERT INTO batches (org_id, name, invite_code) VALUES ($1, $2, $3) RETURNING *",
+            [orgId, name, inviteCode]
+        );
+
+        res.json(result.rows[0]);
+    } catch (err) {
+        console.error("Batch Create Error:", err);
+        res.status(500).json({ error: "Failed to create batch" });
+    }
+});
+
+// 8. Admin Settings (GET)
+app.get('/api/admin/settings', authenticateToken, isAdmin, async (req, res) => {
+    try {
+        const result = await pool.query("SELECT key, value FROM app_settings");
+        const settings = result.rows.reduce((acc, row) => {
+            acc[row.key] = row.value;
+            return acc;
+        }, {});
+        res.json(settings);
+    } catch (err) {
+        console.error("Settings Get Error:", err);
+        res.status(500).json({ error: "Failed to fetch settings" });
+    }
+});
+
+// 9. Admin Settings (POST)
+app.post('/api/admin/settings', authenticateToken, isAdmin, async (req, res) => {
+    try {
+        const { key, value } = req.body;
+        await pool.query(
+            "INSERT INTO app_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = $2",
+            [key, value]
+        );
+        res.json({ success: true });
+    } catch (err) {
+        console.error("Settings Update Error:", err);
+        res.status(500).json({ error: "Failed to update settings" });
     }
 });
 
