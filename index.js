@@ -549,6 +549,116 @@ app.get('/api/admin/questions', authenticateToken, isAdmin, async (req, res) => 
     }
 });
 
+// 3. Admin Analytics Endpoint
+app.get('/api/admin/analytics', authenticateToken, isAdmin, async (req, res) => {
+    try {
+        // Basic stats
+        const statsRes = await pool.query(`
+            SELECT 
+                COUNT(*)::int as total_interviews,
+                COALESCE(AVG(technical_score), 0)::int as avg_tech,
+                COALESCE(AVG(communication_score), 0)::int as avg_comm
+            FROM interview_sessions
+        `);
+
+        // Vertical breakdown
+        const verticalRes = await pool.query(`
+            SELECT 
+                COALESCE(vertical_category, 'General') as vertical,
+                COUNT(*)::int as count,
+                AVG(technical_score)::int as avg_score
+            FROM interview_sessions
+            GROUP BY vertical_category
+        `);
+
+        // Top Performers
+        const topPerformersRes = await pool.query(`
+            SELECT 
+                u.name,
+                s.role_target,
+                s.technical_score,
+                s.communication_score
+            FROM interview_sessions s
+            JOIN users u ON s.user_id = u.id
+            ORDER BY (s.technical_score + s.communication_score) DESC
+            LIMIT 5
+        `);
+
+        // Extra metadata requested by admin.html
+        const masterRefsRes = await pool.query("SELECT COUNT(*)::int FROM question_bank");
+
+        res.json({
+            stats: {
+                total_interviews: statsRes.rows[0].total_interviews,
+                avg_tech: statsRes.rows[0].avg_tech,
+                avg_comm: statsRes.rows[0].avg_comm,
+                platform_accuracy_index: 98, // Static or calculated index
+                master_references: masterRefsRes.rows[0].count
+            },
+            verticals: verticalRes.rows,
+            top_performers: topPerformersRes.rows
+        });
+    } catch (err) {
+        console.error("Admin Analytics Error:", err);
+        res.status(500).json({ error: "Failed to fetch admin analytics" });
+    }
+});
+
+// 4. Admin Sessions Endpoint with Pagination & Search
+app.get('/api/admin/sessions', authenticateToken, isAdmin, async (req, res) => {
+    try {
+        const page = parseInt(req.query.page) || 1;
+        const limit = parseInt(req.query.limit) || 10;
+        const search = req.query.search || '';
+        const vertical = req.query.vertical || 'All';
+        const offset = (page - 1) * limit;
+
+        let query = `
+            SELECT s.*, u.name as student_name 
+            FROM interview_sessions s
+            JOIN users u ON s.user_id = u.id
+            WHERE 1=1
+        `;
+        let countQuery = `SELECT COUNT(*) FROM interview_sessions s JOIN users u ON s.user_id = u.id WHERE 1=1`;
+        const params = [];
+        let pIdx = 1;
+
+        if (search) {
+            query += ` AND (s.role_target ILIKE $${pIdx} OR u.name ILIKE $${pIdx})`;
+            countQuery += ` AND (s.role_target ILIKE $${pIdx} OR u.name ILIKE $${pIdx})`;
+            params.push(`%${search}%`);
+            pIdx++;
+        }
+
+        if (vertical !== 'All') {
+            query += ` AND s.vertical_category = $${pIdx}`;
+            countQuery += ` AND s.vertical_category = $${pIdx}`;
+            params.push(vertical);
+            pIdx++;
+        }
+
+        query += ` ORDER BY s.created_at DESC LIMIT $${pIdx} OFFSET $${pIdx + 1}`;
+        const finalParams = [...params, limit, offset];
+
+        const [dataRes, countRes] = await Promise.all([
+            pool.query(query, finalParams),
+            pool.query(countQuery, params)
+        ]);
+
+        const total = parseInt(countRes.rows[0].count);
+        const pages = Math.ceil(total / limit);
+
+        res.json({
+            data: dataRes.rows,
+            total,
+            pages
+        });
+    } catch (err) {
+        console.error("Admin Sessions Error:", err);
+        res.status(500).json({ error: "Failed to fetch admin sessions" });
+    }
+});
+
 // --- SAVE RESUME ROUTE ---
 app.post('/api/upload-resume', authenticateToken, upload.single('resume'), async (req, res) => {
     // If user uploaded a PDF
