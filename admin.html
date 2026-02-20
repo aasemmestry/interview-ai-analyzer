@@ -58,6 +58,9 @@
                         <button id="modeAI" onclick="setMode('ai')" class="px-4 py-1.5 rounded-lg text-[10px] font-black transition-all">AI DYNAMIC</button>
                     </div>
                 </div>
+                <button onclick="exportBatchData()" class="glass-card rounded-2xl px-6 py-3 text-[10px] font-black text-emerald-400 hover:text-white transition-all border border-emerald-500/20 flex items-center gap-2">
+                    <i class="fa-solid fa-file-csv"></i> EXPORT CSV
+                </button>
                 <button onclick="showCreateBatch()" class="glass-card rounded-2xl px-6 py-3 text-[10px] font-black text-indigo-400 hover:text-white transition-all border border-indigo-500/20 flex items-center gap-2">
                     <i class="fa-solid fa-plus"></i> CREATE BATCH
                 </button>
@@ -124,6 +127,7 @@
                             <th class="px-10 py-6">Batch</th>
                             <th class="px-10 py-6">Avg Technical</th>
                             <th class="px-10 py-6">Sessions</th>
+                            <th class="px-10 py-6 text-rose-500">Tabs</th>
                             <th class="px-10 py-6">Last Active</th>
                             <th class="px-10 py-6 text-right">Action</th>
                         </tr>
@@ -406,12 +410,15 @@
             } catch (e) {}
         }
 
+        let currentStudents = []; // For CSV Export
+
         async function fetchStudents() {
             try {
                 const res = await fetch(`${API_BASE}/api/org/students`, {
                     headers: { 'Authorization': `Bearer ${auth_token}` }
                 });
                 const students = await res.json();
+                currentStudents = students; // Store for export
                 const tbody = document.getElementById('student-list');
                 if (!tbody) return;
                 
@@ -429,6 +436,7 @@
                         <td class="px-10 py-6 text-[10px] font-black uppercase tracking-widest text-slate-400">${s.batch_name || 'N/A'}</td>
                         <td class="px-10 py-6 font-black text-indigo-400">${Math.round(s.avg_tech || 0)}%</td>
                         <td class="px-10 py-6 text-slate-500 font-bold">${s.sessions_count}</td>
+                        <td class="px-10 py-6 text-rose-500 font-bold">${s.total_tab_switches || 0}</td>
                         <td class="px-10 py-6 text-slate-500 text-[10px] uppercase font-mono">${s.last_active ? new Date(s.last_active).toLocaleDateString() : 'NEVER'}</td>
                         <td class="px-10 py-6 text-right">
                             <button onclick="window.location.href='dashboard.html?user_id=${s.id}'" class="p-3 rounded-xl bg-indigo-500/10 text-indigo-400 hover:bg-indigo-500 hover:text-white transition-all"><i class="fa-solid fa-chart-line"></i></button>
@@ -480,6 +488,33 @@
                     }
                 } catch (e) { alert("Failed to create batch"); }
             };
+        }
+
+        function exportBatchData() {
+            if (currentStudents.length === 0) return alert("No data available to export");
+
+            const headers = ["Student Name", "Email", "Batch", "Avg Technical Score", "Total Sessions", "Tab Switches", "Last Active"];
+            const rows = currentStudents.map(s => [
+                s.name,
+                s.email,
+                s.batch_name || "N/A",
+                `${Math.round(s.avg_tech || 0)}%`,
+                s.sessions_count,
+                s.total_tab_switches || 0,
+                s.last_active ? new Date(s.last_active).toLocaleDateString() : "NEVER"
+            ]);
+
+            const csvContent = [headers, ...rows].map(e => e.join(",")).join("\n");
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            const url = URL.createObjectURL(blob);
+            
+            link.setAttribute("href", url);
+            link.setAttribute("download", `Batch_Intelligence_Export_${new Date().toISOString().split('T')[0]}.csv`);
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
         }
 
         async function fetchSettings() {

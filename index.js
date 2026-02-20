@@ -17,6 +17,17 @@ const { MsEdgeTTS, OUTPUT_FORMAT } = require("msedge-tts");
 // Initialize Groq Client
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
+// Email Transporter
+const transporter = nodemailer.createTransport({
+    host: process.env.SMTP_HOST,
+    port: parseInt(process.env.SMTP_PORT),
+    secure: process.env.SMTP_PORT == '465',
+    auth: {
+        user: process.env.SMTP_USER,
+        pass: process.env.SMTP_PASS
+    }
+});
+
 const app = express();
 const PORT = process.env.PORT || 3000;
 
@@ -564,12 +575,51 @@ app.post('/api/analyze-answer', authenticateToken, uploadRecordings.single('audi
                 [JSON.stringify([{ path: `/recordings/${finalFilename}` }]), dbResult.rows[0].id]);
         }
 
-        res.json({ 
+        const sessionResult = { 
             ...analysis, 
             id: dbResult.rows[0].id,
             eye_contact_percent: avgEyeContact,
             smile_percent: avgSmile
-        });
+        };
+
+        // Task 3: Automated Email Dispatch (Background)
+        const userEmailRes = await pool.query("SELECT email, name FROM users WHERE id = $1", [userId]);
+        const user = userEmailRes.rows[0];
+        if (user && user.email) {
+            // Use setImmediate to not block the response
+            setImmediate(async () => {
+                try {
+                    const autoLoginToken = jwt.sign({ id: userId, autoLogin: true }, process.env.JWT_SECRET, { expiresIn: '24h' });
+                    const dashboardUrl = `https://interview.datagreen.in/dashboard.html?session_id=${sessionResult.id}&token=${autoLoginToken}`;
+                    
+                    const mailOptions = {
+                        from: `"Interview AI Analyzer" <${process.env.SMTP_USER}>`,
+                        to: user.email,
+                        subject: `Interview Results: ${role}`,
+                        html: `
+                            <div style="font-family: sans-serif; color: #333; max-width: 600px; margin: auto; padding: 20px; border: 1px solid #eee; border-radius: 10px;">
+                                <h2 style="color: #4F46E5;">Interview Intelligence Report</h2>
+                                <p>Hello <strong>${user.name}</strong>,</p>
+                                <p>Your technical interview for <strong>${role}</strong> has been analyzed.</p>
+                                <div style="background: #f9fafb; padding: 15px; border-radius: 8px; margin: 20px 0;">
+                                    <p><strong>Technical Score:</strong> ${sessionResult.technical_score}%</p>
+                                    <p><strong>Communication:</strong> ${sessionResult.communication_score}%</p>
+                                </div>
+                                <p>Click below to view your full behavioral synthesis and expert recommendations:</p>
+                                <div style="text-align: center; margin: 30px 0;">
+                                    <a href="${dashboardUrl}" style="background: #4F46E5; color: white; padding: 12px 25px; text-decoration: none; border-radius: 6px; font-weight: bold;">View Interactive Report</a>
+                                </div>
+                                <p style="font-size: 12px; color: #999;">Link expires in 24 hours.</p>
+                            </div>
+                        `
+                    };
+                    await transporter.sendMail(mailOptions);
+                    console.log(`[Auto-Email] Report sent to ${user.email}`);
+                } catch (e) { console.error("[Auto-Email] Failed:", e.message); }
+            });
+        }
+
+        res.json(sessionResult);
         
     } catch (err) {
         console.error("❌ [Analysis] Error:", err);
@@ -759,6 +809,87 @@ app.get('/api/analytics/benchmarks', authenticateToken, async (req, res) => {
     }
 });
 
+// 6. AI Tutor Explain Route
+app.post('/api/tutor/explain', authenticateToken, async (req, res) => {
+    try {
+        const { question, user_answer, ideal_answer } = req.body;
+        if (!question || !ideal_answer) return res.status(400).json({ error: "Question and Ideal Answer are required" });
+
+        const prompt = `
+            You are a senior technical mentor. A candidate was asked: "${question}"
+            Their answer was: "${user_answer || "No answer provided."}"
+            The ideal textbook answer is: "${ideal_answer}"
+
+            Task:
+            1. Briefly explain why the ideal answer is superior and identifies the specific technical gap in the user's response.
+            2. Provide a clear, actionable 3-step study plan to master this specific technical concept.
+
+            Format your response as a JSON object:
+            {
+                "explanation": "string",
+                "study_plan": ["step 1", "step 2", "step 3"]
+            }
+        `;
+
+        const response = await generateAI(prompt, true);
+        res.json(JSON.parse(response));
+    } catch (err) {
+        console.error("AI Tutor Error:", err);
+        res.status(500).json({ error: "AI Tutor is currently unavailable" });
+    }
+});
+
+// 7. Send Report via Email
+app.post('/api/send-report', authenticateToken, async (req, res) => {
+    try {
+        const { email, results } = req.body;
+        if (!email || !results) return res.status(400).json({ error: "Email and Results are required" });
+
+        const userId = req.user.id;
+        const userRes = await pool.query("SELECT name FROM users WHERE id = $1", [userId]);
+        const userName = userRes.rows[0]?.name || "Candidate";
+
+        // Generate a time-limited auto-login token (expires in 24 hours)
+        const autoLoginToken = jwt.sign({ id: userId, autoLogin: true }, process.env.JWT_SECRET, { expiresIn: '24h' });
+        const dashboardUrl = `https://interview.datagreen.in/dashboard.html?session_id=${results.id}&token=${autoLoginToken}`;
+
+        const mailOptions = {
+            from: `"Interview AI Analyzer" <${process.env.SMTP_USER}>`,
+            to: email,
+            subject: `Interview Intelligence Report: ${results.role_target || results.role}`,
+            html: `
+                <div style="font-family: sans-serif; color: #333; max-width: 600px; margin: auto; border: 1px solid #eee; padding: 20px; border-radius: 10px;">
+                    <h2 style="color: #4F46E5;">Performance Intelligence Report</h2>
+                    <p>Hello <strong>${userName}</strong>,</p>
+                    <p>Your technical interview for the position of <strong>${results.role_target || results.role}</strong> has been analyzed. Here is a summary of your performance:</p>
+                    
+                    <div style="background: #f9fafb; padding: 15px; border-radius: 8px; margin: 20px 0;">
+                        <p style="margin: 5px 0;"><strong>Technical Accuracy:</strong> ${results.technical_score}%</p>
+                        <p style="margin: 5px 0;"><strong>Communication Score:</strong> ${results.communication_score}%</p>
+                        <p style="margin: 5px 0;"><strong>AI Perception:</strong> ${results.confidence_level}</p>
+                    </div>
+
+                    <p>You can view your detailed behavioral synthesis, skill vector analysis, and expert recommendations on your dashboard.</p>
+                    
+                    <div style="text-align: center; margin: 30px 0;">
+                        <a href="${dashboardUrl}" style="background: #4F46E5; color: white; padding: 12px 25px; text-decoration: none; border-radius: 6px; font-weight: bold;">View Online Dashboard</a>
+                    </div>
+
+                    <p style="font-size: 12px; color: #666;">This link is secure and will expire in 24 hours. Do not share this email with others.</p>
+                    <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;">
+                    <p style="font-size: 12px; color: #999;">&copy; 2026 Interview AI Analyzer. Powered by Google Gemini & Groq.</p>
+                </div>
+            `
+        };
+
+        await transporter.sendMail(mailOptions);
+        res.json({ success: true, message: "Report dispatched successfully" });
+    } catch (err) {
+        console.error("Email Error:", err);
+        res.status(500).json({ error: "Failed to dispatch report" });
+    }
+});
+
 // --- NEW ADMIN/ORG ROUTES ---
 
 // 5. Org Stats Route
@@ -813,6 +944,7 @@ app.get('/api/org/students', authenticateToken, isAdmin, async (req, res) => {
                 b.name as batch_name,
                 COUNT(s.id)::int as sessions_count,
                 COALESCE(AVG(s.technical_score), 0)::int as avg_tech,
+                SUM(COALESCE(s.tab_switch_count, 0))::int as total_tab_switches,
                 MAX(s.created_at) as last_active
             FROM users u
             LEFT JOIN batches b ON u.batch_id = b.id

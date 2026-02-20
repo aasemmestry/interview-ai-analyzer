@@ -297,10 +297,50 @@
                 </div>
             </div>
             <div class="glass-card-dark p-10 rounded-[2.5rem] animate-fade-in" style="animation-delay: 0.8s">
-                <h3 class="text-slate-400 text-xs font-bold uppercase tracking-widest mb-8">Global Benchmark Comparison</h3>
+                <h3 class="text-slate-400 text-xs font-bold uppercase tracking-widest mb-8">Skill Gap Analysis (vs Industry)</h3>
                 <div class="chart-container" style="position: relative; height:300px; width:100%">
-                    <canvas id="benchmarkChart"></canvas>
+                    <canvas id="skillGapChart"></canvas>
                 </div>
+            </div>
+        </div>
+
+        <div class="mt-8 glass-card-dark p-10 rounded-[2.5rem] animate-fade-in" style="animation-delay: 0.9s">
+            <h3 class="text-slate-400 text-xs font-bold uppercase tracking-widest mb-8">Global Benchmark Comparison</h3>
+            <div class="chart-container" style="position: relative; height:300px; width:100%">
+                <canvas id="benchmarkChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- AI Tutor Modal -->
+    <div id="tutorModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-xl z-[200] flex items-center justify-center p-6">
+        <div class="glass-card-dark w-full max-w-2xl rounded-[3rem] shadow-2xl overflow-hidden border border-white/10">
+            <div class="p-10 border-b border-white/10 flex justify-between items-center bg-indigo-600/10">
+                <div>
+                    <h3 class="font-black text-xl text-white uppercase tracking-tight">AI Technical Mentor</h3>
+                    <p class="text-indigo-400 text-[10px] font-black uppercase tracking-widest mt-1">Personalized Growth Plan</p>
+                </div>
+                <button onclick="closeTutor()" class="text-slate-500 hover:text-white transition-colors">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            <div id="tutorContent" class="p-10 space-y-6 max-h-[60vh] overflow-y-auto">
+                <div class="flex items-center justify-center py-12" id="tutorLoading">
+                    <div class="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-indigo-500"></div>
+                </div>
+                <div id="tutorResponse" class="hidden space-y-6">
+                    <div>
+                        <h4 class="text-indigo-400 text-[10px] font-black uppercase tracking-widest mb-3">Gap Explanation</h4>
+                        <p id="tutorExplanation" class="text-white text-lg leading-relaxed"></p>
+                    </div>
+                    <div>
+                        <h4 class="text-emerald-400 text-[10px] font-black uppercase tracking-widest mb-3">3-Step Study Plan</h4>
+                        <ul id="tutorPlan" class="space-y-4"></ul>
+                    </div>
+                </div>
+            </div>
+            <div class="p-10 bg-slate-900/50 border-t border-white/10 flex justify-end">
+                <button onclick="closeTutor()" class="bg-white text-black px-10 py-4 rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-slate-200 transition-all">Understood</button>
             </div>
         </div>
     </div>
@@ -427,6 +467,16 @@
         window.onload = async () => {
             const urlParams = new URLSearchParams(window.location.search);
             const sessionId = urlParams.get('session_id');
+            const token = urlParams.get('token');
+
+            // Secure Auto-Login from Email Link
+            if (token) {
+                localStorage.setItem('auth_token', token);
+                // Redirect to self without token in URL for cleanliness
+                const cleanUrl = window.location.pathname + (sessionId ? `?session_id=${sessionId}` : '');
+                window.location.href = cleanUrl;
+                return;
+            }
             
             let results = [];
             let userTrends = [];
@@ -554,9 +604,10 @@
                                 <p class="text-slate-400 text-sm leading-relaxed">${m.user_answer || 'No answer detected.'}</p>
                             </div>
 
-                            <div class="ideal-response-box">
+                            <div class="ideal-response-box relative group">
                                 <p class="text-[10px] font-black text-sky-400 uppercase tracking-widest mb-2">Ideal Response</p>
                                 <p class="text-slate-300 text-sm leading-relaxed italic">${m.ideal_answer}</p>
+                                <button onclick="askTutor(${i})" class="absolute top-4 right-4 bg-indigo-600/20 text-indigo-400 px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest border border-indigo-500/20 hover:bg-indigo-600 hover:text-white transition-all opacity-0 group-hover:opacity-100">Ask AI Tutor</button>
                             </div>
                         </div>
                     </div>
@@ -599,7 +650,121 @@
             // Growth Trajectory Data (Technical Scores)
             loadGrowthChart();
             loadBenchmarkChart(lastResult);
+            loadSkillGapChart(lastResult);
         };
+
+        function closeTutor() {
+            document.getElementById('tutorModal').classList.add('hidden');
+        }
+
+        async function askTutor(index) {
+            const modal = document.getElementById('tutorModal');
+            const loading = document.getElementById('tutorLoading');
+            const response = document.getElementById('tutorResponse');
+            const explanation = document.getElementById('tutorExplanation');
+            const planList = document.getElementById('tutorPlan');
+
+            modal.classList.remove('hidden');
+            loading.classList.remove('hidden');
+            response.classList.add('hidden');
+
+            const modelAnswers = typeof window.lastResult.model_answers === 'string' 
+                ? JSON.parse(window.lastResult.model_answers) 
+                : (window.lastResult.model_answers || []);
+            const qa = modelAnswers[index];
+
+            try {
+                const res = await fetch(`${API_BASE}/api/tutor/explain`, {
+                    method: 'POST',
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${authToken}`
+                    },
+                    body: JSON.stringify({
+                        question: qa.question,
+                        user_answer: qa.user_answer,
+                        ideal_answer: qa.ideal_answer
+                    })
+                });
+                const data = await res.json();
+
+                explanation.innerText = data.explanation;
+                planList.innerHTML = data.study_plan.map(step => `
+                    <li class="flex gap-4 items-start bg-white/5 p-4 rounded-xl border border-white/5">
+                        <div class="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-black text-[10px] flex-shrink-0 mt-1">✓</div>
+                        <span class="text-slate-300 text-sm">${step}</span>
+                    </li>
+                `).join('');
+
+                loading.classList.add('hidden');
+                response.classList.remove('hidden');
+            } catch (err) {
+                alert("AI Tutor is resting. Please try again later.");
+                closeTutor();
+            }
+        }
+
+        async function loadSkillGapChart(lastResult) {
+            try {
+                const role = lastResult.role_target || lastResult.role;
+                const res = await fetch(`${API_BASE}/api/analytics/benchmarks?role=${encodeURIComponent(role)}`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                const data = await res.json();
+                const globalAvg = data.avg_tech_score || 70;
+
+                const candidateSkills = lastResult.skills || lastResult.skills_json || [50, 50, 50, 50, 50];
+                const labels = ['System Design', 'Problem Solving', 'Clarity', 'Confidence', 'Relevance'];
+                const benchmarkSkills = [globalAvg, globalAvg, globalAvg, globalAvg, globalAvg]; // Simplified benchmark for radar
+
+                const ctx = document.getElementById('skillGapChart');
+                if (!ctx) return;
+
+                new Chart(ctx.getContext('2d'), {
+                    type: 'radar',
+                    data: {
+                        labels: labels,
+                        datasets: [
+                            {
+                                label: 'Your Performance',
+                                data: candidateSkills,
+                                borderColor: '#6366f1',
+                                backgroundColor: 'rgba(99, 102, 241, 0.2)',
+                                borderWidth: 2,
+                                pointBackgroundColor: '#6366f1'
+                            },
+                            {
+                                label: 'Industry Benchmark',
+                                data: benchmarkSkills,
+                                borderColor: 'rgba(244, 63, 94, 0.5)',
+                                backgroundColor: 'rgba(244, 63, 94, 0.1)',
+                                borderWidth: 1,
+                                borderDash: [5, 5],
+                                pointRadius: 0
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        animation: false,
+                        scales: {
+                            r: {
+                                angleLines: { color: 'rgba(255,255,255,0.05)' },
+                                grid: { color: 'rgba(255,255,255,0.05)' },
+                                pointLabels: { color: '#94a3b8', font: { size: 10, weight: 'bold' } },
+                                ticks: { display: false, stepSize: 20 },
+                                min: 0,
+                                max: 100
+                            }
+                        },
+                        plugins: {
+                            legend: { labels: { color: '#94a3b8', font: { size: 10 } } }
+                        }
+                    }
+                });
+            } catch (err) { console.error("Skill Gap Chart Error:", err); }
+        }
 
         async function loadBenchmarkChart(lastResult) {
             try {
