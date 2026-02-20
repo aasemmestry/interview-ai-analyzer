@@ -230,6 +230,22 @@ app.post('/api/interview/init', authenticateToken, async (req, res) => {
         ({ role, difficulty, job_description, question_count } = req.body);
         if (!role) return res.status(400).json({ error: "Job Role is required" });
 
+        const userId = req.user.id;
+
+        // --- TASK 2: DYNAMIC CREDIT DEDUCTION ---
+        const userCheck = await pool.query("SELECT credits_remaining FROM users WHERE id = $1", [userId]);
+        const credits = userCheck.rows[0]?.credits_remaining || 0;
+
+        if (credits <= 0) {
+            return res.status(403).json({ 
+                error: "Top Up Required", 
+                message: "You have 0 credits remaining. Please upgrade your plan to continue." 
+            });
+        }
+
+        // Deduct 1 credit
+        await pool.query("UPDATE users SET credits_remaining = credits_remaining - 1 WHERE id = $1", [userId]);
+
         const qCount = parseInt(question_count) || 3;
 
         // Retrieve saved resume
@@ -243,7 +259,7 @@ app.post('/api/interview/init', authenticateToken, async (req, res) => {
         // 2. Build Prompt based on JD presence
         let taskInstruction = "";
         if (job_description && job_description.trim().length > 10) {
-            // Branch A: JD Provided (60% JD, 30% Resume)
+            // Branch A: JD Provided (60% JD, 40% Resume)
             const jdCount = Math.ceil(qCount * 0.6);
             const resumeCount = qCount - jdCount;
             taskInstruction = `Generate ${qCount} distinct, professional technical questions. 
@@ -568,18 +584,32 @@ app.post('/api/analyze-answer', authenticateToken, uploadRecordings.single('audi
             console.warn("Benchmark Update Failed:", benchErr.message);
         }
 
+        let recordings_json = JSON.stringify([]);
         if (req.file) {
-            const finalFilename = `${req.file.filename}.webm`;
-            fs.renameSync(req.file.path, path.join(__dirname, 'recordings', finalFilename));
+            // Robust filename ensuring .webm extension
+            const baseName = req.file.filename.replace(/\.[^/.]+$/, ""); // Remove extension if exists
+            const finalFilename = `${baseName}.webm`;
+            const recordingsDir = path.join(__dirname, 'recordings');
+            
+            // Ensure directory exists
+            if (!fs.existsSync(recordingsDir)) fs.mkdirSync(recordingsDir);
+            
+            const finalPath = path.join(recordingsDir, finalFilename);
+            fs.renameSync(req.file.path, finalPath);
+            
+            // Store relative path for frontend compatibility
+            recordings_json = JSON.stringify([{ path: `/recordings/${finalFilename}` }]);
+            
             await pool.query("UPDATE interview_sessions SET recordings_json = $1 WHERE id = $2", 
-                [JSON.stringify([{ path: `/recordings/${finalFilename}` }]), dbResult.rows[0].id]);
+                [recordings_json, dbResult.rows[0].id]);
         }
 
         const sessionResult = { 
             ...analysis, 
             id: dbResult.rows[0].id,
             eye_contact_percent: avgEyeContact,
-            smile_percent: avgSmile
+            smile_percent: avgSmile,
+            recordings_json: recordings_json
         };
 
         // Task 3: Automated Email Dispatch (Background)
@@ -787,28 +817,6 @@ app.get('/api/admin/sessions', authenticateToken, isAdmin, async (req, res) => {
     }
 });
 
-// 5. Global Benchmarks Route
-app.get('/api/analytics/benchmarks', authenticateToken, async (req, res) => {
-    try {
-        const { role } = req.query;
-        if (!role) return res.status(400).json({ error: "Role is required" });
-
-        const result = await pool.query(
-            "SELECT avg_tech_score FROM industry_benchmarks WHERE role = $1",
-            [role]
-        );
-
-        if (result.rows.length === 0) {
-            return res.json({ avg_tech_score: 70 }); // Default fallback
-        }
-
-        res.json(result.rows[0]);
-    } catch (err) {
-        console.error("Benchmark Fetch Error:", err);
-        res.status(500).json({ error: "Failed to fetch benchmarks" });
-    }
-});
-
 // 6. AI Tutor Explain Route
 app.post('/api/tutor/explain', authenticateToken, async (req, res) => {
     try {
@@ -944,6 +952,7 @@ app.get('/api/org/students', authenticateToken, isAdmin, async (req, res) => {
                 b.name as batch_name,
                 COUNT(s.id)::int as sessions_count,
                 COALESCE(AVG(s.technical_score), 0)::int as avg_tech,
+                COALESCE(AVG(s.communication_score), 0)::int as avg_comm,
                 SUM(COALESCE(s.tab_switch_count, 0))::int as total_tab_switches,
                 MAX(s.created_at) as last_active
             FROM users u
@@ -1023,6 +1032,57 @@ app.post('/api/admin/settings', authenticateToken, isAdmin, async (req, res) => 
     }
 });
 
+// --- JD MATCH ANALYZER ---
+app.post('/api/analyze-match', authenticateToken, async (req, res) => {
+    try {
+        const { job_description } = req.body;
+        if (!job_description) return res.status(400).json({ error: "Job Description is required" });
+
+        const userId = req.user.id;
+        const userRes = await pool.query("SELECT resume_text FROM users WHERE id = $1", [userId]);
+        let resumeText = userRes.rows[0]?.resume_text;
+
+        if (!resumeText || resumeText.trim().length < 50) {
+            return res.json({ success: false, message: "no_resume_found" });
+        }
+
+        // Clean up text
+        resumeText = resumeText.replace(/\r/g, ' ').replace(/\n/g, ' ').trim();
+
+        const prompt = `
+            Compare the following Resume and Job Description.
+            
+            Resume:
+            ${resumeText.substring(0, 4000)}
+            
+            Job Description:
+            ${job_description.substring(0, 4000)}
+            
+            Task:
+            1) Provide a Match Percentage (0-100) based on skills and experience.
+            2) Identify the Top 3 Missing Keywords/Skills from the resume that are in the JD.
+            3) Provide 3 concise bullet points on how to tailor the resume for this specific role.
+            
+            CRITICAL: Return ONLY a valid JSON object.
+            Format:
+            {
+                "success": true,
+                "match_percentage": (integer),
+                "missing_keywords": ["string", "string", "string"],
+                "tailoring_tips": ["string", "string", "string"]
+            }
+        `;
+
+        const response = await generateAI(prompt, true);
+        const result = JSON.parse(response);
+        res.json({ ...result, success: true });
+
+    } catch (err) {
+        console.error("JD Match Error:", err);
+        res.status(500).json({ error: "Failed to analyze match" });
+    }
+});
+
 // --- SAVE RESUME ROUTE ---
 app.post('/api/upload-resume', authenticateToken, upload.single('resume'), async (req, res) => {
     // If user uploaded a PDF
@@ -1051,26 +1111,66 @@ app.post('/api/upload-resume', authenticateToken, upload.single('resume'), async
 
 // --- GET PROFILE (Check Resume) ---
 app.get('/api/user/profile', authenticateToken, async (req, res) => {
-    const user = await pool.query("SELECT id, name, email, role, CASE WHEN resume_text IS NOT NULL AND resume_text != '' THEN true ELSE false END as has_resume FROM users WHERE id = $1", [req.user.id]);
-    res.json(user.rows[0]);
+    try {
+        const targetUserId = req.query.user_id || req.user.id;
+
+        // Authorization Check
+        if (targetUserId != req.user.id) {
+            const adminCheck = await pool.query("SELECT role FROM users WHERE id = $1", [req.user.id]);
+            const role = adminCheck.rows[0]?.role;
+            if (!['admin', 'super_admin', 'org_admin'].includes(role)) {
+                return res.status(403).json({ error: "Unauthorized" });
+            }
+        }
+
+        const user = await pool.query("SELECT id, name, email, role, subscription_tier, credits_remaining, org_id, created_at, CASE WHEN resume_text IS NOT NULL AND resume_text != '' THEN true ELSE false END as has_resume FROM users WHERE id = $1", [targetUserId]);
+        if (user.rows.length === 0) return res.status(404).json({ error: "User not found" });
+        res.json(user.rows[0]);
+    } catch (err) {
+        res.status(500).json({ error: "Failed to fetch profile" });
+    }
 });
 
 // --- User Trends API ---
 app.get('/api/user/trends', authenticateToken, async (req, res) => {
-    const targetUserId = req.query.user_id || req.user.id;
-    const result = await pool.query(
-        'SELECT technical_score, communication_score, skills_json, created_at FROM interview_sessions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 6', 
-        [targetUserId]
-    );
-    // Sort manually by date ascending for the chart
-    const trends = result.rows.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
-    res.json({ user_trends: trends, community_avg: { tech: 72, comm: 75 } });
+    try {
+        const targetUserId = req.query.user_id || req.user.id;
+
+        // Authorization Check
+        if (targetUserId != req.user.id) {
+            const adminCheck = await pool.query("SELECT role FROM users WHERE id = $1", [req.user.id]);
+            const role = adminCheck.rows[0]?.role;
+            if (!['admin', 'super_admin', 'org_admin'].includes(role)) {
+                return res.status(403).json({ error: "Unauthorized" });
+            }
+        }
+
+        const result = await pool.query(
+            'SELECT technical_score, communication_score, skills_json, created_at FROM interview_sessions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 6', 
+            [targetUserId]
+        );
+        // Sort manually by date ascending for the chart
+        const trends = result.rows.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+        res.json({ user_trends: trends, community_avg: { tech: 72, comm: 75 } });
+    } catch (err) {
+        res.status(500).json({ error: "Failed to fetch trends" });
+    }
 });
 
 // --- Get All Sessions for a User ---
 app.get('/api/user/sessions', authenticateToken, async (req, res) => {
     try {
         const targetUserId = req.query.user_id || req.user.id;
+
+        // Authorization Check
+        if (targetUserId != req.user.id) {
+            const adminCheck = await pool.query("SELECT role FROM users WHERE id = $1", [req.user.id]);
+            const role = adminCheck.rows[0]?.role;
+            if (!['admin', 'super_admin', 'org_admin'].includes(role)) {
+                return res.status(403).json({ error: "Unauthorized" });
+            }
+        }
+
         const result = await pool.query(
             "SELECT * FROM interview_sessions WHERE user_id = $1 ORDER BY created_at DESC",
             [targetUserId]
@@ -1089,7 +1189,18 @@ app.get('/api/sessions/:id', authenticateToken, async (req, res) => {
             [req.params.id]
         );
         if (result.rows.length === 0) return res.status(404).json({ error: "Session not found" });
-        res.json(result.rows[0]);
+        const session = result.rows[0];
+
+        // Authorization Check
+        if (session.user_id != req.user.id) {
+            const adminCheck = await pool.query("SELECT role FROM users WHERE id = $1", [req.user.id]);
+            const role = adminCheck.rows[0]?.role;
+            if (!['admin', 'super_admin', 'org_admin'].includes(role)) {
+                return res.status(403).json({ error: "Unauthorized" });
+            }
+        }
+
+        res.json(session);
     } catch (err) {
         res.status(500).json({ error: "Failed to fetch session details" });
     }
@@ -1142,3 +1253,56 @@ app.post('/api/auth/login', async (req, res) => {
 });
 
 app.listen(PORT, () => console.log(`Server live at http://localhost:${PORT} 🚀`));
+// --- TUTOR EXPLAIN ROUTE ---
+app.post('/api/tutor/explain', authenticateToken, async (req, res) => {
+    try {
+        const { question, user_answer, ideal_answer } = req.body;
+        
+        const prompt = `
+            As an AI Interview Tutor, analyze the following:
+            
+            Question: ${question}
+            Candidate's Answer: ${user_answer}
+            Ideal Industry Answer: ${ideal_answer}
+            
+            Task:
+            1. Explain WHY the ideal answer is superior (be technical and specific).
+            2. Provide a 3-step actionable study plan for the candidate to master this specific topic.
+            
+            Format:
+            {
+                "why": "string",
+                "plan": ["step 1", "step 2", "step 3"]
+            }
+            Return ONLY JSON.
+        `;
+        
+        const response = await generateAI(prompt, true);
+        res.json(JSON.parse(response));
+    } catch (err) {
+        console.error("Tutor Error:", err);
+        res.status(500).json({ error: "Tutor is currently unavailable" });
+    }
+});
+
+// --- ANALYTICS BENCHMARKS ---
+app.get('/api/analytics/benchmarks', authenticateToken, async (req, res) => {
+    try {
+        const { role } = req.query;
+        if (!role) return res.status(400).json({ error: "Role is required" });
+
+        const result = await pool.query(
+            "SELECT avg_tech_score, total_sessions FROM industry_benchmarks WHERE role = $1",
+            [role]
+        );
+
+        if (result.rows.length === 0) {
+            // Return industry defaults if no local data yet
+            return res.json({ avg_tech_score: 72, total_sessions: 0 });
+        }
+
+        res.json(result.rows[0]);
+    } catch (err) {
+        res.status(500).json({ error: "Failed to fetch benchmarks" });
+    }
+});

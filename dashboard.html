@@ -49,6 +49,27 @@
             margin-bottom: 0.5rem;
             display: block;
         }
+        .tutor-btn {
+            background: #6d28d9;
+            color: white;
+            font-size: 10px;
+            font-weight: 900;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            padding: 8px 16px;
+            border-radius: 8px;
+            margin-top: 12px;
+            transition: all 0.2s;
+            display: inline-block;
+            border: none;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .tutor-btn:hover {
+            background: #5b21b6;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(109, 40, 217, 0.4);
+        }
     </style>
 </head>
 <body class="bg-[#020617] text-slate-200 min-h-screen p-6 md:p-12">
@@ -112,7 +133,8 @@
                 </div>
             </div>
             <div class="flex gap-4">
-                <a href="admin.html" class="glass-card-dark px-6 py-3 rounded-2xl font-bold text-sm text-slate-300 glass-hover">Archive</a>
+                <a href="admin.html" id="archiveLink" class="glass-card-dark px-6 py-3 rounded-2xl font-bold text-sm text-slate-300 glass-hover">Archive</a>
+                <button id="btnWatch" onclick="openVideo()" class="hidden glass-card-dark px-6 py-3 rounded-2xl font-bold text-sm text-indigo-400 glass-hover border-indigo-500/20">Watch Interview</button>
                 <button onclick="exportPDF()" class="glass-card-dark px-6 py-3 rounded-2xl font-bold text-sm text-white glass-hover border-white/20">Download PDF</button>
                 <button onclick="window.location.href='resume.html'" class="bg-indigo-600 hover:bg-indigo-500 text-white px-8 py-3 rounded-2xl font-bold text-sm transition-all shadow-lg shadow-indigo-500/20 active:scale-95">New Simulation</button>
             </div>
@@ -308,6 +330,18 @@
             <h3 class="text-slate-400 text-xs font-bold uppercase tracking-widest mb-8">Global Benchmark Comparison</h3>
             <div class="chart-container" style="position: relative; height:300px; width:100%">
                 <canvas id="benchmarkChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Video Modal -->
+    <div id="videoModal" class="hidden fixed inset-0 bg-black/90 backdrop-blur-xl z-[9999] flex items-center justify-center p-6">
+        <div class="glass-card-dark w-full max-w-4xl rounded-[3rem] shadow-2xl overflow-hidden border border-white/10 relative">
+            <button onclick="closeVideo()" class="absolute top-6 right-6 text-slate-500 hover:text-white transition-colors z-10">
+                <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+            <div class="p-2">
+                <video id="player" controls class="w-full h-auto rounded-[2rem] shadow-inner"></video>
             </div>
         </div>
     </div>
@@ -584,6 +618,27 @@
             const lastResult = results[0];
             window.lastResult = lastResult;
 
+            // Show Watch Interview button if recording exists
+            let recordings = [];
+            try { 
+              recordings = typeof lastResult.recordings_json === 'string' ? JSON.parse(lastResult.recordings_json) : (lastResult.recordings_json || []); 
+            } catch(e) { recordings = []; }
+            
+            if (recordings && recordings.length > 0 && recordings[0].path) {
+                const btnWatch = document.getElementById('btnWatch');
+                if (btnWatch) {
+                    btnWatch.classList.remove('hidden');
+                    btnWatch.style.setProperty('display', 'inline-block', 'important');
+                }
+            }
+
+            // Redirect Archive link to a history view if non-admin
+            const archiveLink = document.getElementById('archiveLink');
+            const isAdmin = ['admin', 'super_admin', 'org_admin'].includes(authUser.role);
+            if (archiveLink && !isAdmin) {
+                archiveLink.href = 'admin.html?view=history';
+            }
+
             // Animate Scores
             animateValue("techScoreValue", 0, lastResult.technical_score || 0, 1500);
             animateValue("commScoreValue", 0, lastResult.communication_score || 0, 1500);
@@ -607,7 +662,7 @@
                             <div class="ideal-response-box relative group">
                                 <p class="text-[10px] font-black text-sky-400 uppercase tracking-widest mb-2">Ideal Response</p>
                                 <p class="text-slate-300 text-sm leading-relaxed italic">${m.ideal_answer}</p>
-                                <button onclick="askTutor(${i})" class="absolute top-4 right-4 bg-indigo-600/20 text-indigo-400 px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest border border-indigo-500/20 hover:bg-indigo-600 hover:text-white transition-all opacity-0 group-hover:opacity-100">Ask AI Tutor</button>
+                                <button onclick="askTutor(${i})" class="tutor-btn">Ask AI Tutor</button>
                             </div>
                         </div>
                     </div>
@@ -657,6 +712,33 @@
             document.getElementById('tutorModal').classList.add('hidden');
         }
 
+        function openVideo() {
+            const player = document.getElementById('player');
+            const results = window.lastResult;
+            if (!results) return;
+
+            let recordings = [];
+            try { 
+              recordings = typeof results.recordings_json === 'string' ? JSON.parse(results.recordings_json) : (results.recordings_json || []); 
+            } catch(e) { recordings = []; }
+
+            if (recordings && recordings.length > 0 && recordings[0].path) {
+                // Prepend API_BASE to ensure it loads from the correct server URL
+                player.src = (API_BASE || '') + recordings[0].path;
+                document.getElementById('videoModal').classList.remove('hidden');
+                player.play().catch(e => console.error("Playback failed:", e));
+            } else {
+                alert("No recording found for this session.");
+            }
+        }
+
+        function closeVideo() {
+            const player = document.getElementById('player');
+            player.pause();
+            player.src = "";
+            document.getElementById('videoModal').classList.add('hidden');
+        }
+
         async function askTutor(index) {
             const modal = document.getElementById('tutorModal');
             const loading = document.getElementById('tutorLoading');
@@ -688,8 +770,8 @@
                 });
                 const data = await res.json();
 
-                explanation.innerText = data.explanation;
-                planList.innerHTML = data.study_plan.map(step => `
+                explanation.innerText = data.why;
+                planList.innerHTML = data.plan.map(step => `
                     <li class="flex gap-4 items-start bg-white/5 p-4 rounded-xl border border-white/5">
                         <div class="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-black text-[10px] flex-shrink-0 mt-1">✓</div>
                         <span class="text-slate-300 text-sm">${step}</span>
@@ -750,9 +832,9 @@
                         animation: false,
                         scales: {
                             r: {
-                                angleLines: { color: 'rgba(255,255,255,0.05)' },
-                                grid: { color: 'rgba(255,255,255,0.05)' },
-                                pointLabels: { color: '#94a3b8', font: { size: 10, weight: 'bold' } },
+                                angleLines: { color: 'rgba(255,255,255,0.1)' },
+                                grid: { color: 'rgba(255,255,255,0.1)' },
+                                pointLabels: { color: '#ffffff', font: { size: 12, weight: 'bold' } },
                                 ticks: { display: false, stepSize: 20 },
                                 min: 0,
                                 max: 100
@@ -843,7 +925,7 @@
                 // Backend returns ASC (oldest first)
                 const trends = data.user_trends || []; 
                 const scores = trends.map(t => t.technical_score);
-                const labels = scores.map((_, i) => `S-${i + 1}`);
+                const labels = trends.map(t => new Date(t.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
 
                 const ctx = document.getElementById('growthChart');
                 if (!ctx) return;

@@ -26,12 +26,46 @@
         const authUser = JSON.parse(localStorage.getItem('auth_user'));
         if (!authUser) window.location.href = 'login.html';
         
-        const hasAdminAccess = ['admin', 'super_admin', 'org_admin'].includes(authUser.role) || authUser.subscription_tier === 'enterprise';
+        const urlParams = new URLSearchParams(window.location.search);
+        const isAdmin = ['admin', 'super_admin', 'org_admin'].includes(authUser.role);
+        const isEnterprise = authUser.subscription_tier === 'enterprise';
+        const isHistoryView = urlParams.get('view') === 'history';
+
+        // ONLY actual admins get full access. Enterprise users only get history.
+        const hasAdminAccess = isAdmin;
         
-        if (!hasAdminAccess) {
+        // Block if neither admin nor enterprise
+        if (!isAdmin && !isEnterprise) {
             alert("Enterprise Access Required. Please upgrade your subscription.");
             window.location.href = 'dashboard.html';
+            return;
         }
+
+        // Force enterprise users (non-admins) into history view
+        if (!isAdmin && isEnterprise && !isHistoryView) {
+            window.location.href = 'admin.html?view=history';
+            return;
+        }
+
+        // If it's just history view, hide admin-only elements
+        window.addEventListener('DOMContentLoaded', () => {
+            if (!isAdmin) {
+                document.getElementById('orgTitle').innerText = "Your Interview History";
+                const adminOnly = [
+                    'questionModeControl', 
+                    'exportBtn', 
+                    'createBatchBtn', 
+                    'analyticsSection',
+                    'usersSection',
+                    'questionsSection',
+                    'globalAnalyticsGrid'
+                ];
+                adminOnly.forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.classList.add('hidden');
+                });
+            }
+        });
     </script>
 
     <div class="max-w-7xl mx-auto">
@@ -58,10 +92,10 @@
                         <button id="modeAI" onclick="setMode('ai')" class="px-4 py-1.5 rounded-lg text-[10px] font-black transition-all">AI DYNAMIC</button>
                     </div>
                 </div>
-                <button onclick="exportBatchData()" class="glass-card rounded-2xl px-6 py-3 text-[10px] font-black text-emerald-400 hover:text-white transition-all border border-emerald-500/20 flex items-center gap-2">
+                <button id="exportBtn" onclick="exportBatchData()" class="glass-card rounded-2xl px-6 py-3 text-[10px] font-black text-emerald-400 hover:text-white transition-all border border-emerald-500/20 flex items-center gap-2">
                     <i class="fa-solid fa-file-csv"></i> EXPORT CSV
                 </button>
-                <button onclick="showCreateBatch()" class="glass-card rounded-2xl px-6 py-3 text-[10px] font-black text-indigo-400 hover:text-white transition-all border border-indigo-500/20 flex items-center gap-2">
+                <button id="createBatchBtn" onclick="showCreateBatch()" class="glass-card rounded-2xl px-6 py-3 text-[10px] font-black text-indigo-400 hover:text-white transition-all border border-indigo-500/20 flex items-center gap-2">
                     <i class="fa-solid fa-plus"></i> CREATE BATCH
                 </button>
                 <a href="simulator.html" class="bg-indigo-600 text-white px-8 py-3 rounded-2xl font-bold text-sm hover:bg-indigo-500 transition-all shadow-lg shadow-indigo-500/20 active:scale-95">
@@ -71,51 +105,53 @@
         </div>
 
         <!-- Org Stats Grid -->
-        <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6 mb-12">
-            <div class="glass-card p-8 rounded-[2rem] border-l-4 border-indigo-500">
-                <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Total Students</p>
-                <h2 id="totalStudents" class="text-4xl font-black text-white">0</h2>
+        <div id="analyticsSection">
+            <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6 mb-12">
+                <div class="glass-card p-8 rounded-[2rem] border-l-4 border-indigo-500">
+                    <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Total Students</p>
+                    <h2 id="totalStudents" class="text-4xl font-black text-white">0</h2>
+                </div>
+                <div class="glass-card p-8 rounded-[2rem] border-l-4 border-emerald-500">
+                    <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Active Batches</p>
+                    <h2 id="activeBatches" class="text-4xl font-black text-white">0</h2>
+                </div>
+                <div class="glass-card p-8 rounded-[2rem] border-l-4 border-blue-500">
+                    <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Avg Technical Score</p>
+                    <h2 id="avgBatchScore" class="text-4xl font-black text-white">0%</h2>
+                </div>
+                <div class="glass-card p-8 rounded-[2rem] border-l-4 border-rose-500">
+                    <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Total Interviews</p>
+                    <h2 id="totalInterviews" class="text-4xl font-black text-white">0</h2>
+                </div>
             </div>
-            <div class="glass-card p-8 rounded-[2rem] border-l-4 border-emerald-500">
-                <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Active Batches</p>
-                <h2 id="activeBatches" class="text-4xl font-black text-white">0</h2>
-            </div>
-            <div class="glass-card p-8 rounded-[2rem] border-l-4 border-blue-500">
-                <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Avg Technical Score</p>
-                <h2 id="avgBatchScore" class="text-4xl font-black text-white">0%</h2>
-            </div>
-            <div class="glass-card p-8 rounded-[2rem] border-l-4 border-rose-500">
-                <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Total Interviews</p>
-                <h2 id="totalInterviews" class="text-4xl font-black text-white">0</h2>
-            </div>
-        </div>
 
-        <!-- Global Analytics (Hidden for Org Admins via JS) -->
-        <div id="globalAnalyticsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6 mb-12">
-            <div class="glass-card p-6 rounded-2xl border border-white/5">
-                <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Avg Tech</p>
-                <h2 id="avgTech" class="text-2xl font-black text-indigo-400">0%</h2>
-            </div>
-            <div class="glass-card p-6 rounded-2xl border border-white/5">
-                <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Avg Comm</p>
-                <h2 id="avgComm" class="text-2xl font-black text-emerald-400">0%</h2>
-            </div>
-            <div class="glass-card p-6 rounded-2xl border border-white/5">
-                <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Verticals</p>
-                <h2 id="activeVerticals" class="text-2xl font-black text-blue-400">0</h2>
-            </div>
-            <div class="glass-card p-6 rounded-2xl border border-white/5">
-                <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Accuracy</p>
-                <h2 id="platformAccuracy" class="text-2xl font-black text-purple-400">0%</h2>
-            </div>
-            <div class="glass-card p-6 rounded-2xl border border-white/5">
-                <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Master Refs</p>
-                <h2 id="masterRefs" class="text-2xl font-black text-rose-400">0</h2>
+            <!-- Global Analytics (Hidden for Org Admins via JS) -->
+            <div id="globalAnalyticsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6 mb-12">
+                <div class="glass-card p-6 rounded-2xl border border-white/5">
+                    <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Avg Tech</p>
+                    <h2 id="avgTech" class="text-2xl font-black text-indigo-400">0%</h2>
+                </div>
+                <div class="glass-card p-6 rounded-2xl border border-white/5">
+                    <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Avg Comm</p>
+                    <h2 id="avgComm" class="text-2xl font-black text-emerald-400">0%</h2>
+                </div>
+                <div class="glass-card p-6 rounded-2xl border border-white/5">
+                    <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Verticals</p>
+                    <h2 id="activeVerticals" class="text-2xl font-black text-blue-400">0</h2>
+                </div>
+                <div class="glass-card p-6 rounded-2xl border border-white/5">
+                    <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Accuracy</p>
+                    <h2 id="platformAccuracy" class="text-2xl font-black text-purple-400">0%</h2>
+                </div>
+                <div class="glass-card p-6 rounded-2xl border border-white/5">
+                    <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Master Refs</p>
+                    <h2 id="masterRefs" class="text-2xl font-black text-rose-400">0</h2>
+                </div>
             </div>
         </div>
 
         <!-- Student Leaderboard -->
-        <div class="glass-card rounded-[2.5rem] overflow-hidden mb-12">
+        <div id="usersSection" class="glass-card rounded-[2.5rem] overflow-hidden mb-12">
             <div class="p-10 border-b border-white/5">
                 <h2 class="text-xl font-black text-white uppercase tracking-tight">Student Leaderboard</h2>
             </div>
@@ -126,6 +162,7 @@
                             <th class="px-10 py-6">Student</th>
                             <th class="px-10 py-6">Batch</th>
                             <th class="px-10 py-6">Avg Technical</th>
+                            <th class="px-10 py-6">Weighted Rank</th>
                             <th class="px-10 py-6">Sessions</th>
                             <th class="px-10 py-6 text-rose-500">Tabs</th>
                             <th class="px-10 py-6">Last Active</th>
@@ -153,6 +190,18 @@
                 <h2 class="text-xl font-black text-white mb-6 uppercase tracking-tight">Rising Stars</h2>
                 <div id="topPerformers" class="space-y-6">
                     <!-- Populated by JS -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Video Modal -->
+        <div id="videoModal" class="hidden fixed inset-0 bg-black/90 backdrop-blur-xl z-[9999] flex items-center justify-center p-6">
+            <div class="glass-card w-full max-w-4xl rounded-[3rem] shadow-2xl overflow-hidden border border-white/10 relative">
+                <button onclick="closeVideo()" class="absolute top-6 right-6 text-slate-500 hover:text-white transition-colors z-10">
+                    <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+                <div class="p-2">
+                    <video id="player" controls class="w-full h-auto rounded-[2rem] shadow-inner"></video>
                 </div>
             </div>
         </div>
@@ -244,8 +293,9 @@
                 </div>
 
                 <!-- Existing Questions Table -->
-                <div id="activeBankSection" class="glass-card rounded-[2.5rem] overflow-hidden">
-                    <div class="p-10 border-b border-white/5 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+                <div id="questionsSection">
+                    <div id="activeBankSection" class="glass-card rounded-[2.5rem] overflow-hidden">
+                        <div class="p-10 border-b border-white/5 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
                         <h2 class="text-xl font-black text-white uppercase tracking-tight">Active Bank</h2>
                         <div class="flex flex-wrap gap-4 w-full md:w-auto">
                             <input type="text" id="qSearch" placeholder="Search Q/Role..." oninput="debounceSearch('q')" class="bg-slate-900/50 px-4 py-2 rounded-xl border border-white/5 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-xs text-white">
@@ -292,6 +342,7 @@
                 </div>
             </div>
         </div>
+    </div>
     </div>
 
     <!-- Suggestion Modal (Refined) -->
@@ -364,34 +415,39 @@
         let searchTimeout;
 
         window.onload = () => {
-            if (authUser.role === 'org_admin') {
-                // Hide global settings for Org Admins
-                const modeControl = document.getElementById('questionModeControl');
-                const qBankSection = document.getElementById('questionBankSection');
-                const activeBank = document.getElementById('activeBankSection');
-                const sessionArchive = document.getElementById('sessionArchiveSection');
-                const mainLists = document.getElementById('mainListsSection');
-                const globalAnalytics = document.getElementById('globalAnalyticsGrid');
+            if (isAdmin) {
+                if (authUser.role === 'org_admin') {
+                    // Hide global settings for Org Admins
+                    const modeControl = document.getElementById('questionModeControl');
+                    const qBankSection = document.getElementById('questionBankSection');
+                    const activeBank = document.getElementById('activeBankSection');
+                    const sessionArchive = document.getElementById('sessionArchiveSection');
+                    const mainLists = document.getElementById('mainListsSection');
+                    const globalAnalytics = document.getElementById('globalAnalyticsGrid');
 
-                if (modeControl) modeControl.style.display = 'none';
-                if (qBankSection) qBankSection.style.display = 'none';
-                if (activeBank) activeBank.style.display = 'none';
-                if (sessionArchive) sessionArchive.style.display = 'none';
-                if (globalAnalytics) globalAnalytics.style.display = 'none';
-                if (mainLists) mainLists.className = "lg:col-span-3 flex flex-col gap-8"; 
-                
-                fetchOrgStats();
-                fetchStudents();
-            } else if (authUser.role === 'super_admin' || authUser.role === 'admin') {
-                fetchOrgStats();
-                fetchStudents();
-                fetchStats();
+                    if (modeControl) modeControl.style.display = 'none';
+                    if (qBankSection) qBankSection.style.display = 'none';
+                    if (activeBank) activeBank.style.display = 'none';
+                    if (sessionArchive) sessionArchive.style.display = 'none';
+                    if (globalAnalytics) globalAnalytics.style.display = 'none';
+                    if (mainLists) mainLists.className = "lg:col-span-3 flex flex-col gap-8"; 
+                    
+                    fetchOrgStats();
+                    fetchStudents();
+                } else {
+                    fetchOrgStats();
+                    fetchStudents();
+                    fetchStats();
+                    fetchSessions();
+                    fetchQuestions();
+                    fetchSettings();
+                }
+                initQuestionForm();
+                initBatchForm();
+            } else if (isHistoryView && isEnterprise) {
+                // Enterprise users viewing their own history
                 fetchSessions();
-                fetchQuestions();
-                fetchSettings();
             }
-            initQuestionForm();
-            initBatchForm();
         };
 
         async function fetchOrgStats() {
@@ -427,7 +483,9 @@
                     return;
                 }
 
-                tbody.innerHTML = students.map(s => `
+                tbody.innerHTML = students.map(s => {
+                    const weightedRank = Math.round((s.avg_tech * 0.7) + (s.avg_comm * 0.3) - ((s.total_tab_switches || 0) * 5));
+                    return `
                     <tr class="glass-hover transition-colors">
                         <td class="px-10 py-6">
                             <p class="text-white font-bold">${s.name}</p>
@@ -435,6 +493,7 @@
                         </td>
                         <td class="px-10 py-6 text-[10px] font-black uppercase tracking-widest text-slate-400">${s.batch_name || 'N/A'}</td>
                         <td class="px-10 py-6 font-black text-indigo-400">${Math.round(s.avg_tech || 0)}%</td>
+                        <td class="px-10 py-6 font-black text-emerald-400">${weightedRank}</td>
                         <td class="px-10 py-6 text-slate-500 font-bold">${s.sessions_count}</td>
                         <td class="px-10 py-6 text-rose-500 font-bold">${s.total_tab_switches || 0}</td>
                         <td class="px-10 py-6 text-slate-500 text-[10px] uppercase font-mono">${s.last_active ? new Date(s.last_active).toLocaleDateString() : 'NEVER'}</td>
@@ -442,7 +501,8 @@
                             <button onclick="window.location.href='dashboard.html?user_id=${s.id}'" class="p-3 rounded-xl bg-indigo-500/10 text-indigo-400 hover:bg-indigo-500 hover:text-white transition-all"><i class="fa-solid fa-chart-line"></i></button>
                         </td>
                     </tr>
-                `).join('');
+                `;
+                }).join('');
             } catch (e) {}
         }
 
@@ -541,6 +601,21 @@
             } catch (e) {}
         }
 
+        function openVideo(path) {
+            const player = document.getElementById('player');
+            if (!path) return alert("No recording found.");
+            player.src = (API_BASE || '') + path;
+            document.getElementById('videoModal').classList.remove('hidden');
+            player.play().catch(e => console.error("Playback failed:", e));
+        }
+
+        function closeVideo() {
+            const player = document.getElementById('player');
+            player.pause();
+            player.src = "";
+            document.getElementById('videoModal').classList.add('hidden');
+        }
+
         function updateModeUI(mode) {
             const curated = document.getElementById('modeCurated');
             const ai = document.getElementById('modeAI');
@@ -576,6 +651,33 @@
         async function fetchSessions() {
             try {
                 const { page, limit, search, vertical } = state.session;
+                
+                // If student history view, use different endpoint
+                if (isHistoryView && !hasAdminAccess) {
+                    const res = await fetch(`${API_BASE}/api/user/sessions`, {
+                        headers: { 'Authorization': `Bearer ${auth_token}` }
+                    });
+                    let data = await res.json();
+                    
+                    // Manual filter for student view since user route is simpler
+                    if (search) {
+                        data = data.filter(s => (s.role_target || s.role).toLowerCase().includes(search.toLowerCase()));
+                    }
+                    if (vertical !== 'All') {
+                        data = data.filter(s => s.vertical_category === vertical);
+                    }
+                    
+                    const total = data.length;
+                    const pages = Math.ceil(total / limit);
+                    const pagedData = data.slice((page-1)*limit, page*limit);
+                    
+                    renderSessions(pagedData);
+                    document.getElementById('sessionPaginationInfo').innerText = `Page ${page} of ${pages || 1}`;
+                    document.getElementById('sessionPrevPage').disabled = page <= 1;
+                    document.getElementById('sessionNextPage').disabled = page >= pages;
+                    return;
+                }
+
                 const params = new URLSearchParams({ page, limit, search, vertical });
                 const res = await fetch(`${API_BASE}/api/admin/sessions?${params}`, {
                     headers: { 'Authorization': `Bearer ${auth_token}` }
@@ -677,6 +779,15 @@
             tbody.innerHTML = sessions.map(s => {
                 const date = new Date(s.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
                 const proctoringAlert = s.tab_switch_count > 0 ? `<span class="ml-2 px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-500 text-[8px] font-black border border-rose-500/20"><i class="fa-solid fa-triangle-exclamation mr-1"></i>${s.tab_switch_count} TABS</span>` : '';
+                
+                let recPath = '';
+                try {
+                    const recs = typeof s.recordings_json === 'string' ? JSON.parse(s.recordings_json) : (s.recordings_json || []);
+                    if (recs && recs.length > 0) recPath = recs[0].path;
+                } catch(e) {}
+
+                const watchBtn = recPath ? `<button onclick="openVideo('${recPath}')" class="p-3 rounded-xl bg-white/5 text-indigo-400 hover:text-white hover:bg-white/10 transition-all mr-2"><i class="fa-solid fa-video"></i></button>` : '';
+
                 return `
                     <tr class="glass-hover transition-colors">
                         <td class="px-10 py-6 text-slate-500 font-mono text-[11px] uppercase">${date}</td>
@@ -684,6 +795,7 @@
                         <td class="px-10 py-6"><span class="text-indigo-400 font-black">${s.technical_score}%</span></td>
                         <td class="px-10 py-6"><span class="text-emerald-400 font-black">${s.communication_score}%</span></td>
                         <td class="px-10 py-6 text-right">
+                            ${watchBtn}
                             <a href="dashboard.html?session_id=${s.id}" class="inline-block p-3 rounded-xl bg-white/5 text-slate-400 hover:text-white hover:bg-white/10 transition-all"><i class="fa-solid fa-arrow-right-long"></i></a>
                         </td>
                     </tr>
