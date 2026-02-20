@@ -104,6 +104,8 @@ app.use('/recordings', express.static(recDir));
 
 const upload = multer({ dest: 'uploads/' });
 const uploadRecordings = multer({ dest: 'recordings/' });
+const memoryStorage = multer.memoryStorage();
+const uploadMemory = multer({ storage: memoryStorage });
 
 // --- Middleware ---
 const authenticateToken = (req, res, next) => {
@@ -282,29 +284,27 @@ app.post('/api/interview/init', authenticateToken, async (req, res) => {
 });
 
 // --- TRANSCRIBE ROUTE (Groq Whisper) ---
-app.post('/api/transcribe', authenticateToken, uploadRecordings.single('audio'), async (req, res) => {
+app.post('/api/transcribe', authenticateToken, uploadMemory.single('audio'), async (req, res) => {
     try {
         if (!req.file) return res.status(400).json({ error: "No audio file provided" });
 
-        const originalPath = req.file.path;
-        const audioPath = originalPath + '.webm';
-        
-        // Add extension so Groq identifies the format
-        fs.renameSync(originalPath, audioPath);
+        console.log(`[Whisper] Transcribing memory buffer, size: ${req.file.size}`);
 
-        console.log(`[Whisper] Transcribing file: ${audioPath}`);
+        // Create a temporary file path for Groq (SDK needs a file with extension or a stream with a path)
+        const tempPath = path.join(__dirname, 'uploads', `temp_${Date.now()}.webm`);
+        fs.writeFileSync(tempPath, req.file.buffer);
 
         // Task 1: Forced Vocabulary for technical dictionary context
         const transcription = await groq.audio.transcriptions.create({
-            file: fs.createReadStream(audioPath),
+            file: fs.createReadStream(tempPath),
             model: "whisper-large-v3-turbo",
-            prompt: "The following is a technical SEO interview. Keywords: SEMrush, Ahrefs, Moz, backlink, search engine optimization, Google Search Console, technical audit, canonical, robots.txt, schema markup, SERP, crawling, indexing, keyword research, core web vitals.",
+            prompt: "SEO interview: SEMrush, Ahrefs, Moz, backlinks, search engine optimization, Google Search Console, technical audit, canonical, robots.txt, schema markup, SERP, crawling, indexing, keyword research, core web vitals.",
             response_format: "json",
             language: "en"
-        });
+        }, { timeout: 30000 }); // 30-second timeout for server stability
 
-        // Cleanup the renamed file
-        try { fs.unlinkSync(audioPath); } catch (e) { console.error("Temp file cleanup failed:", e); }
+        // Cleanup the temp file
+        try { fs.unlinkSync(tempPath); } catch (e) { console.error("Temp file cleanup failed:", e); }
 
         console.log(`[Whisper] Transcription result: ${transcription.text.substring(0, 50)}...`);
         res.json({ text: transcription.text });
@@ -398,7 +398,14 @@ app.post('/api/analyze-answer', authenticateToken, uploadRecordings.single('audi
                 This ensures the candidate sees exactly what the AI heard.
 
                 GRADING LENIENCY (IMPORTANT):
-                If the user's transcript contains phonetic errors for technical tools (e.g., "him rush" instead of "SEMrush"), recognize the intent and score based on the candidate's understanding of the concept. Do not penalize for minor transcription inaccuracies.
+                // Task 4: Improved leniency and technical intent recognition
+                You are a technical expert. If the transcript contains phonetic errors (e.g., "him rush" for "SEMrush", "back bling" for "backlinks"), do not penalize the score; grade based on the candidate's apparent technical intent.
+                
+                CRITICAL RULES FOR OUTPUT:
+                1. Return ONLY valid JSON.
+                2. DO NOT include any comments (no // or /*).
+                3. DO NOT include trailing commas.
+                4. For ideal_answer: YOU MUST WRITE A TEXTBOOK, INDUSTRY-STANDARD ANSWER FROM SCRATCH. Pretend the user said nothing. Do NOT reference the user's answer. Do NOT paraphrase the user. Just provide the factual, expert answer to the question.
 
                 SKILL EVALUATION RULES:
                 Evaluate the transcript and assign realistic scores between 10 and 100 for each.

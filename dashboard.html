@@ -610,8 +610,8 @@
                     return;
                 }
 
-                // Reverse to show oldest to newest (left to right)
-                const trends = [...data.user_trends].reverse(); 
+                // Backend returns ASC (oldest first)
+                const trends = data.user_trends || []; 
                 const scores = trends.map(t => t.technical_score);
                 const labels = scores.map((_, i) => `S-${i + 1}`);
 

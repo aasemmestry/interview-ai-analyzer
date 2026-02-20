@@ -643,20 +643,13 @@
         wordTimestamps = [];
 
         recognition.onresult = (event) => {
-            let interimTranscript = '';
             for (let i = event.resultIndex; i < event.results.length; ++i) {
                 if (event.results[i].isFinal) {
                     finalTranscript += event.results[i][0].transcript + " ";
                     wordTimestamps.push(Date.now());
-                } else {
-                    interimTranscript += event.results[i][0].transcript;
                 }
             }
-            const box = document.getElementById('live-transcript-box');
-            if(box) {
-                box.innerHTML = `<span class="text-white">${finalTranscript}</span> <span class="text-gray-500">${interimTranscript}</span>`;
-                box.scrollTop = box.scrollHeight;
-            }
+            // Transcription display hidden for cleaner UI as per user request
         };
 
         recognition.start();
@@ -670,12 +663,14 @@
         const btnText = document.getElementById('btnText');
         const spinner = document.getElementById('processing-spinner');
 
-        // 1. Stop Recording Answer
+        // 1. Immediately Disable UI to prevent duplicate clicks or navigation
+        btn.disabled = true;
+        if(btnText) btnText.innerText = "Transcribing...";
+        if(spinner) spinner.classList.remove('hidden');
+
+        // 2. Stop Recording Answer
         if (mediaRecorder && mediaRecorder.state === "recording") {
             mediaRecorder.stop();
-            // Show Processing State
-            btn.disabled = true;
-            if(spinner) spinner.classList.remove('hidden');
             
             // Wait for the final blob (with timeout)
             await new Promise((resolve) => {
