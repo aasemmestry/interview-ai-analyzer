@@ -641,10 +641,11 @@
 
             tbody.innerHTML = sessions.map(s => {
                 const date = new Date(s.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+                const proctoringAlert = s.tab_switch_count > 0 ? `<span class="ml-2 px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-500 text-[8px] font-black border border-rose-500/20"><i class="fa-solid fa-triangle-exclamation mr-1"></i>${s.tab_switch_count} TABS</span>` : '';
                 return `
                     <tr class="glass-hover transition-colors">
                         <td class="px-10 py-6 text-slate-500 font-mono text-[11px] uppercase">${date}</td>
-                        <td class="px-10 py-6 font-bold text-white">${s.role_target || s.role}</td>
+                        <td class="px-10 py-6 font-bold text-white">${s.role_target || s.role}${proctoringAlert}</td>
                         <td class="px-10 py-6"><span class="text-indigo-400 font-black">${s.technical_score}%</span></td>
                         <td class="px-10 py-6"><span class="text-emerald-400 font-black">${s.communication_score}%</span></td>
                         <td class="px-10 py-6 text-right">

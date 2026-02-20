@@ -70,11 +70,21 @@ const initDB = async () => {
             CREATE TABLE IF NOT EXISTS subscriptions (
                 id SERIAL PRIMARY KEY, user_id INTEGER REFERENCES users(id) ON DELETE CASCADE, stripe_customer_id TEXT, plan_id TEXT, status TEXT, current_period_end TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
+            CREATE TABLE IF NOT EXISTS industry_benchmarks (
+                role TEXT PRIMARY KEY,
+                avg_tech_score INTEGER DEFAULT 0,
+                total_sessions INTEGER DEFAULT 0
+            );
             CREATE TABLE IF NOT EXISTS app_settings (
                 key TEXT PRIMARY KEY, value TEXT NOT NULL
             );
             INSERT INTO app_settings (key, value) VALUES ('question_mode', 'curated') ON CONFLICT (key) DO NOTHING;
         `);
+
+        // Add tab_switch_count column if missing
+        try {
+            await pool.query(`ALTER TABLE interview_sessions ADD COLUMN IF NOT EXISTS tab_switch_count INTEGER DEFAULT 0;`);
+        } catch (e) {}
 
         // Force Unique Constraint for Duplicate Check
         try {
@@ -319,9 +329,10 @@ app.post('/api/transcribe', authenticateToken, uploadMemory.single('audio'), asy
 app.post('/api/analyze-answer', authenticateToken, uploadRecordings.single('audio'), async (req, res) => {
     try {
         const userId = req.user.id;
-        const { role, session_data } = req.body;
+        const { role, session_data, tab_switch_count } = req.body;
+        const tabSwitches = parseInt(tab_switch_count) || 0;
         
-        console.log(`[Analysis] Processing for User ${userId}...`);
+        console.log(`[Analysis] Processing for User ${userId} (Tab Switches: ${tabSwitches})...`);
 
         // 1. DATA PARSING & AGGREGATION
         let transcriptArray = [];
@@ -507,11 +518,14 @@ app.post('/api/analyze-answer', authenticateToken, uploadRecordings.single('audi
         }
 
         // 2. DATABASE PERSISTENCE
+        analysis.feedback = (analysis.feedback || "") + (tabSwitches > 5 ? "\n\n⚠️ Integrity Note: Multiple tab switches detected during session." : "");
+
         const dbResult = await pool.query(
             `INSERT INTO interview_sessions (
                 user_id, role_target, technical_score, communication_score, overall_confidence, 
-                skills_json, feedback, full_transcript, eye_contact_percent, smile_percent, model_answers
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+                skills_json, feedback, full_transcript, eye_contact_percent, smile_percent, model_answers,
+                tab_switch_count
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
             [
                 userId, 
                 role, 
@@ -523,9 +537,25 @@ app.post('/api/analyze-answer', authenticateToken, uploadRecordings.single('audi
                 session_data,
                 avgEyeContact,
                 avgSmile,
-                JSON.stringify(analysis.model_answers)
+                JSON.stringify(analysis.model_answers),
+                tabSwitches
             ]
         );
+
+        // Update Global Benchmarks (Rolling Average)
+        try {
+            const benchmarkRes = await pool.query("SELECT avg_tech_score, total_sessions FROM industry_benchmarks WHERE role = $1", [role]);
+            if (benchmarkRes.rows.length === 0) {
+                await pool.query("INSERT INTO industry_benchmarks (role, avg_tech_score, total_sessions) VALUES ($1, $2, 1)", [role, analysis.technical_score]);
+            } else {
+                const { avg_tech_score: oldAvg, total_sessions: count } = benchmarkRes.rows[0];
+                const newCount = count + 1;
+                const newAvg = Math.round(((oldAvg * count) + analysis.technical_score) / newCount);
+                await pool.query("UPDATE industry_benchmarks SET avg_tech_score = $1, total_sessions = $2 WHERE role = $3", [newAvg, newCount, role]);
+            }
+        } catch (benchErr) {
+            console.warn("Benchmark Update Failed:", benchErr.message);
+        }
 
         if (req.file) {
             const finalFilename = `${req.file.filename}.webm`;
@@ -707,6 +737,28 @@ app.get('/api/admin/sessions', authenticateToken, isAdmin, async (req, res) => {
     }
 });
 
+// 5. Global Benchmarks Route
+app.get('/api/analytics/benchmarks', authenticateToken, async (req, res) => {
+    try {
+        const { role } = req.query;
+        if (!role) return res.status(400).json({ error: "Role is required" });
+
+        const result = await pool.query(
+            "SELECT avg_tech_score FROM industry_benchmarks WHERE role = $1",
+            [role]
+        );
+
+        if (result.rows.length === 0) {
+            return res.json({ avg_tech_score: 70 }); // Default fallback
+        }
+
+        res.json(result.rows[0]);
+    } catch (err) {
+        console.error("Benchmark Fetch Error:", err);
+        res.status(500).json({ error: "Failed to fetch benchmarks" });
+    }
+});
+
 // --- NEW ADMIN/ORG ROUTES ---
 
 // 5. Org Stats Route
@@ -875,10 +927,12 @@ app.get('/api/user/profile', authenticateToken, async (req, res) => {
 app.get('/api/user/trends', authenticateToken, async (req, res) => {
     const targetUserId = req.query.user_id || req.user.id;
     const result = await pool.query(
-        'SELECT technical_score, communication_score, skills_json, created_at FROM interview_sessions WHERE user_id = $1 ORDER BY created_at ASC LIMIT 10', 
+        'SELECT technical_score, communication_score, skills_json, created_at FROM interview_sessions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 6', 
         [targetUserId]
     );
-    res.json({ user_trends: result.rows, community_avg: { tech: 72, comm: 75 } });
+    // Sort manually by date ascending for the chart
+    const trends = result.rows.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+    res.json({ user_trends: trends, community_avg: { tech: 72, comm: 75 } });
 });
 
 // --- Get All Sessions for a User ---

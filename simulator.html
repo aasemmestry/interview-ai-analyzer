@@ -211,6 +211,7 @@
     // State
     window.currentVisualData = { eyeContact: 50, smiling: 0, stress: 0, confidence: 50 };
     window.visualBuffer = [];
+    let tabSwitches = 0; // PROCTORING: Track tab switches
     let metricsBuffer = []; // NEW: Combined acoustic + visual buffer
     let samplingInterval;
     let lowEyeContactTimer = 0; // Tracks consecutive low eye contact samples
@@ -808,6 +809,7 @@
         const formData = new FormData();
         formData.append('session_data', JSON.stringify(window.sessionData));
         formData.append('role', localStorage.getItem('target_role'));
+        formData.append('tab_switch_count', tabSwitches); // PROCTORING
         if (audioBlob) {
             formData.append('audio', audioBlob, 'full_session.webm');
         }
@@ -869,6 +871,14 @@
 
             // AUTO-INIT INTERVIEW
             initInterview();
+
+            // PROCTORING: Tab Switch Detection
+            document.addEventListener("visibilitychange", () => {
+                if (document.hidden && isRecording) {
+                    tabSwitches++;
+                    console.warn(`[Proctoring] Tab Switch Detected: ${tabSwitches}`);
+                }
+            });
 
         } catch (err) {
             alert("Camera/Mic access required!");

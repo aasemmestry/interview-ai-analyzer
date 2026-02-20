@@ -289,10 +289,18 @@
 
         <!-- Historical Trend Graph -->
         <div class="html2pdf__page-break"></div>
-        <div class="mt-8 glass-card-dark p-10 rounded-[2.5rem] animate-fade-in" style="animation-delay: 0.7s">
-            <h3 class="text-slate-400 text-xs font-bold uppercase tracking-widest mb-8">Growth Trajectory</h3>
-            <div class="chart-container" style="position: relative; height:300px; width:100%">
-                <canvas id="growthChart"></canvas>
+        <div class="mt-8 grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div class="glass-card-dark p-10 rounded-[2.5rem] animate-fade-in" style="animation-delay: 0.7s">
+                <h3 class="text-slate-400 text-xs font-bold uppercase tracking-widest mb-8">Growth Trajectory</h3>
+                <div class="chart-container" style="position: relative; height:300px; width:100%">
+                    <canvas id="growthChart"></canvas>
+                </div>
+            </div>
+            <div class="glass-card-dark p-10 rounded-[2.5rem] animate-fade-in" style="animation-delay: 0.8s">
+                <h3 class="text-slate-400 text-xs font-bold uppercase tracking-widest mb-8">Global Benchmark Comparison</h3>
+                <div class="chart-container" style="position: relative; height:300px; width:100%">
+                    <canvas id="benchmarkChart"></canvas>
+                </div>
             </div>
         </div>
     </div>
@@ -590,7 +598,64 @@
 
             // Growth Trajectory Data (Technical Scores)
             loadGrowthChart();
+            loadBenchmarkChart(lastResult);
         };
+
+        async function loadBenchmarkChart(lastResult) {
+            try {
+                const role = lastResult.role_target || lastResult.role;
+                const res = await fetch(`${API_BASE}/api/analytics/benchmarks?role=${encodeURIComponent(role)}`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                const data = await res.json();
+                const globalAvg = data.avg_tech_score || 70;
+
+                const ctx = document.getElementById('benchmarkChart');
+                if (!ctx) return;
+
+                new Chart(ctx.getContext('2d'), {
+                    type: 'bar',
+                    data: {
+                        labels: ['Technical Accuracy'],
+                        datasets: [
+                            {
+                                label: 'Your Score',
+                                data: [lastResult.technical_score || 0],
+                                backgroundColor: '#6366f1',
+                                borderRadius: 8
+                            },
+                            {
+                                label: 'Industry Average',
+                                data: [globalAvg],
+                                backgroundColor: 'rgba(255, 255, 255, 0.1)',
+                                borderColor: 'rgba(255, 255, 255, 0.2)',
+                                borderWidth: 1,
+                                borderRadius: 8
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        animation: false,
+                        plugins: {
+                            legend: { labels: { color: '#94a3b8', font: { weight: 'bold', size: 10 } } }
+                        },
+                        scales: {
+                            y: { 
+                                beginAtZero: true, 
+                                max: 100,
+                                grid: { color: 'rgba(255,255,255,0.05)' }, 
+                                ticks: { color: '#64748b' } 
+                            },
+                            x: { grid: { display: false }, ticks: { color: '#64748b', font: { weight: 'bold' } } }
+                        }
+                    }
+                });
+            } catch (err) {
+                console.error("Failed to load benchmark chart:", err);
+            }
+        }
 
         async function loadGrowthChart() {
             try {
