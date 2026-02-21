@@ -636,7 +636,7 @@
             const archiveLink = document.getElementById('archiveLink');
             const isAdmin = ['admin', 'super_admin', 'org_admin'].includes(authUser.role);
             if (archiveLink && !isAdmin) {
-                archiveLink.href = 'admin.html?view=history';
+                archiveLink.href = 'history.html';
             }
 
             // Animate Scores

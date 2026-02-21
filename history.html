@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interview AI | Your History</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background: #020617; color: #f8fafc; }
+        .glass-card {
+            background: rgba(15, 23, 42, 0.6);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .glass-hover:hover {
+            background: rgba(30, 41, 59, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+    </style>
+</head>
+<body class="min-h-screen p-6 md:p-12">
+    <div class="max-w-5xl mx-auto">
+        <!-- Header -->
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-12 gap-6">
+            <div class="flex items-center gap-6">
+                <a href="dashboard.html" class="flex items-center gap-3 hover:opacity-80 transition-opacity">
+                    <div class="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center font-black text-white">AI</div>
+                    <span class="text-2xl font-black tracking-tighter text-white uppercase">Interview AI</span>
+                </a>
+                <div>
+                    <h1 class="text-4xl font-black tracking-tight text-white mb-2">Session History</h1>
+                    <p class="text-slate-400 font-medium uppercase tracking-[0.2em] text-xs">Review Your Progress & Performance</p>
+                </div>
+            </div>
+            <div class="flex gap-4">
+                <a href="dashboard.html" class="glass-card rounded-2xl px-6 py-3 text-[10px] font-black text-slate-400 hover:text-white transition-all border border-white/5 flex items-center gap-2">
+                    <i class="fa-solid fa-arrow-left"></i> BACK TO DASHBOARD
+                </a>
+            </div>
+        </div>
+
+        <!-- Session List -->
+        <div class="glass-card rounded-[2.5rem] overflow-hidden mb-12">
+            <div class="p-10 border-b border-white/5">
+                <h2 class="text-xl font-black text-white uppercase tracking-tight">Your Archive</h2>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm text-slate-400">
+                    <thead class="bg-slate-900/50 text-[10px] uppercase font-black tracking-widest text-slate-500">
+                        <tr>
+                            <th class="px-10 py-6">Date</th>
+                            <th class="px-10 py-6">Role Target</th>
+                            <th class="px-10 py-6">Technical</th>
+                            <th class="px-10 py-6">Communication</th>
+                            <th class="px-10 py-6 text-right">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="session-list" class="divide-y divide-white/5">
+                        <!-- Populated by JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Video Modal -->
+    <div id="videoModal" class="hidden fixed inset-0 bg-black/90 backdrop-blur-xl z-[9999] flex items-center justify-center p-6">
+        <div class="glass-card w-full max-w-4xl rounded-[3rem] shadow-2xl overflow-hidden border border-white/10 relative">
+            <button onclick="closeVideo()" class="absolute top-6 right-6 text-slate-500 hover:text-white transition-colors z-10">
+                <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+            <div class="p-2">
+                <video id="player" controls class="w-full h-auto rounded-[2rem] shadow-inner"></video>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = window.location.origin === 'null' || window.location.protocol === 'file:' ? 'http://localhost:3000' : '';
+        const authToken = localStorage.getItem('auth_token');
+        const authUser = JSON.parse(localStorage.getItem('auth_user'));
+
+        if (!authToken || !authUser) {
+            window.location.href = 'login.html';
+        }
+
+        async function fetchSessions() {
+            try {
+                const res = await fetch(`${API_BASE}/api/user/sessions`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                if (!res.ok) throw new Error("Failed to fetch sessions");
+                const sessions = await res.json();
+                renderSessions(sessions);
+            } catch (err) {
+                console.error("Session Fetch Error:", err);
+                document.getElementById('session-list').innerHTML = `<tr><td colspan="5" class="px-10 py-12 text-center text-rose-500 uppercase tracking-widest text-[10px] font-black">Error loading history</td></tr>`;
+            }
+        }
+
+        function renderSessions(sessions) {
+            const tbody = document.getElementById('session-list');
+            if(!sessions || sessions.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="px-10 py-12 text-center text-slate-600 uppercase tracking-widest text-[10px] font-black">No sessions found in your archive</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = sessions.map(s => {
+                const date = new Date(s.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+                const proctoringAlert = s.tab_switch_count > 0 ? `<span class="ml-2 px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-500 text-[8px] font-black border border-rose-500/20"><i class="fa-solid fa-triangle-exclamation mr-1"></i>${s.tab_switch_count} TABS</span>` : '';
+                
+                let recPath = '';
+                try {
+                    const recs = typeof s.recordings_json === 'string' ? JSON.parse(s.recordings_json) : (s.recordings_json || []);
+                    if (recs && recs.length > 0) {
+                        recPath = recs[0].path;
+                        // TASK 4: FIX MISSING EXTENSION
+                        if (recPath && !recPath.toLowerCase().endsWith('.webm')) {
+                            recPath += '.webm';
+                        }
+                    }
+                } catch(e) {}
+
+                const watchBtn = recPath ? `<button onclick="openVideo('${recPath}')" class="p-3 rounded-xl bg-white/5 text-indigo-400 hover:text-white hover:bg-white/10 transition-all mr-2"><i class="fa-solid fa-video"></i> WATCH</button>` : '';
+
+                return `
+                    <tr class="glass-hover transition-colors">
+                        <td class="px-10 py-6 text-slate-500 font-mono text-[11px] uppercase">${date}</td>
+                        <td class="px-10 py-6 font-bold text-white">${s.role_target || s.role}${proctoringAlert}</td>
+                        <td class="px-10 py-6"><span class="text-indigo-400 font-black">${s.technical_score}%</span></td>
+                        <td class="px-10 py-6"><span class="text-emerald-400 font-black">${s.communication_score}%</span></td>
+                        <td class="px-10 py-6 text-right">
+                            ${watchBtn}
+                            <a href="dashboard.html?session_id=${s.id}" class="inline-block p-3 rounded-xl bg-white/5 text-slate-400 hover:text-white hover:bg-white/10 transition-all font-black text-[10px] tracking-widest uppercase"><i class="fa-solid fa-chart-line mr-2"></i> REPORT</a>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function openVideo(path) {
+            const player = document.getElementById('player');
+            if (!path) return alert("No recording found.");
+            
+            // TASK 4: ENSURE EXTENSION IS PRESENT
+            let finalPath = path;
+            if (!finalPath.toLowerCase().endsWith('.webm')) {
+                finalPath += '.webm';
+            }
+
+            player.src = (API_BASE || '') + finalPath;
+            document.getElementById('videoModal').classList.remove('hidden');
+            player.play().catch(e => console.error("Playback failed:", e));
+        }
+
+        function closeVideo() {
+            const player = document.getElementById('player');
+            player.pause();
+            player.src = "";
+            document.getElementById('videoModal').classList.add('hidden');
+        }
+
+        document.addEventListener('DOMContentLoaded', fetchSessions);
+    </script>
+</body>
+</html>

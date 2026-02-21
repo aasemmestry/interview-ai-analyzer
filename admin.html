@@ -26,46 +26,14 @@
         const authUser = JSON.parse(localStorage.getItem('auth_user'));
         if (!authUser) window.location.href = 'login.html';
         
-        const urlParams = new URLSearchParams(window.location.search);
         const isAdmin = ['admin', 'super_admin', 'org_admin'].includes(authUser.role);
-        const isEnterprise = authUser.subscription_tier === 'enterprise';
-        const isHistoryView = urlParams.get('view') === 'history';
 
-        // ONLY actual admins get full access. Enterprise users only get history.
-        const hasAdminAccess = isAdmin;
-        
-        // Block if neither admin nor enterprise
-        if (!isAdmin && !isEnterprise) {
-            alert("Enterprise Access Required. Please upgrade your subscription.");
+        // HARD SECURITY CHECK: Only Admins allowed on this page
+        if (!isAdmin) {
+            alert("Administrative Access Required.");
             window.location.href = 'dashboard.html';
-            return;
         }
 
-        // Force enterprise users (non-admins) into history view
-        if (!isAdmin && isEnterprise && !isHistoryView) {
-            window.location.href = 'admin.html?view=history';
-            return;
-        }
-
-        // If it's just history view, hide admin-only elements
-        window.addEventListener('DOMContentLoaded', () => {
-            if (!isAdmin) {
-                document.getElementById('orgTitle').innerText = "Your Interview History";
-                const adminOnly = [
-                    'questionModeControl', 
-                    'exportBtn', 
-                    'createBatchBtn', 
-                    'analyticsSection',
-                    'usersSection',
-                    'questionsSection',
-                    'globalAnalyticsGrid'
-                ];
-                adminOnly.forEach(id => {
-                    const el = document.getElementById(id);
-                    if (el) el.classList.add('hidden');
-                });
-            }
-        });
     </script>
 
     <div class="max-w-7xl mx-auto">
@@ -444,9 +412,6 @@
                 }
                 initQuestionForm();
                 initBatchForm();
-            } else if (isHistoryView && isEnterprise) {
-                // Enterprise users viewing their own history
-                fetchSessions();
             }
         };
 
